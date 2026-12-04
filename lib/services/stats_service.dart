@@ -99,6 +99,7 @@ class PlayerStats {
   final int wins; // 胡牌次數（放槍胡）
   final int selfDraws; // 自摸次數
   final int losses; // 放槍次數
+  final int selfDrawnOn; // 被自摸次數（別人自摸、本人付分）
   final int falseWins; // 詐胡次數
   final double winRate; // 勝率 = (胡 + 自摸) / 參與局數
   final int totalScore; // 累計總得分
@@ -119,6 +120,7 @@ class PlayerStats {
     required this.wins,
     required this.selfDraws,
     required this.losses,
+    this.selfDrawnOn = 0,
     required this.falseWins,
     required this.winRate,
     required this.totalScore,
@@ -161,8 +163,7 @@ class StatsService {
   }) {
     // 對手識別：預設用 profileId（userId），沒有才退回名稱。
     // 呼叫端可傳入反查本帳號玩家檔案的函式，讓跨帳號牌局的同一人也能合併。
-    final keyOf = opponentKeyOf ??
-        (Player p) => p.userId ?? 'name:${p.name}';
+    final keyOf = opponentKeyOf ?? (Player p) => p.userId ?? 'name:${p.name}';
     // 篩選包含該玩家的牌局（任一 profileId 符合即可）
     var relevantGames = games.where((game) {
       return game.players.any((p) => profileIds.contains(p.userId));
@@ -244,6 +245,7 @@ class StatsService {
     int wins = 0;
     int selfDraws = 0;
     int losses = 0;
+    int selfDrawnOn = 0;
     int falseWins = 0;
     int totalScore = 0;
     int bestGameScore = -999999;
@@ -272,8 +274,7 @@ class StatsService {
       if (gameScore < worstGameScore) worstGameScore = gameScore;
 
       // 計算排名（同分同名次：名次 = 1 + 分數比我高的人數）
-      final rank =
-          1 + scores.entries.where((e) => e.value > gameScore).length;
+      final rank = 1 + scores.entries.where((e) => e.value > gameScore).length;
 
       gameSummaries.add(
         GameSummary(
@@ -338,6 +339,13 @@ class StatsService {
         if ((round.type == RoundType.win || round.type == RoundType.multiWin) &&
             round.loserId == playerId) {
           losses++;
+        }
+
+        // 被自摸（別人自摸，本人付分）
+        if (round.type == RoundType.selfDraw &&
+            round.winnerId != null &&
+            round.winnerId != playerId) {
+          selfDrawnOn++;
         }
 
         // 詐胡
@@ -456,6 +464,7 @@ class StatsService {
       wins: wins,
       selfDraws: selfDraws,
       losses: losses,
+      selfDrawnOn: selfDrawnOn,
       falseWins: falseWins,
       winRate: winRate,
       totalScore: totalScore,

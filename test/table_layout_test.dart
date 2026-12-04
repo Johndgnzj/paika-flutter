@@ -33,6 +33,10 @@ Future<GameProvider> showGame(
 }) async {
   await tester.binding.setSurfaceSize(size);
   addTearDown(() => tester.binding.setSurfaceSize(null));
+  // 讓 MediaQuery 的螢幕尺寸與測試畫面一致（窄螢幕工具列依此判斷）
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
   final provider = gameProvider ?? GameProvider();
   addTearDown(provider.dispose);
   await provider.createGame(
@@ -110,30 +114,55 @@ void main() {
 
   for (final (size, safeInset, textScale) in cases) {
     testWidgets('座位和按鈕不重疊：$size，文字倍率 $textScale', (tester) async {
-      await showGame(
+      final provider = await showGame(
         tester,
         size: size,
         padding: safeInset,
         textScale: textScale,
       );
-      final cards = tester
-          .widgetList<Card>(find.byType(Card))
-          .map((card) => tester.getRect(find.byWidget(card)))
-          .toList();
-      final controls = [
-        '流局',
-        '一炮多響',
-        '數位骰子',
-      ].map((label) => tester.getRect(centerControl(label)));
       final bounds = Rect.fromLTRB(
         safeInset.left,
         tester.getBottomLeft(find.byType(AppBar)).dy,
         size.width - safeInset.right,
         size.height - safeInset.bottom,
       ).inflate(0.5);
+      List<Rect> cardRects() => tester
+          .widgetList<Card>(find.byType(Card))
+          .map((card) => tester.getRect(find.byWidget(card)))
+          .toList();
+
+      // 開局時四張卡同高，上下、左右對稱
+      final initial = cardRects();
+      final tableCenterY = bounds.center.dy;
+      expect(initial[0].center.dy, closeTo(tableCenterY, 0.5));
+      expect(initial[2].center.dy, closeTo(tableCenterY, 0.5));
+      expect(
+        initial[3].top - tableCenterY,
+        closeTo(tableCenterY - initial[1].bottom, 0.5),
+      );
+
+      // 一炮多響後「上一局」小卡最高（兩位贏家＋放槍者），也不能遮住座位或按鈕
+      await provider.recordMultiWin(
+        winnerIds: ['Bob', 'Charlie'],
+        loserId: 'Diana',
+        taiMap: {'Bob': 1, 'Charlie': 2},
+        flowerMap: {},
+      );
+      await tester.pumpAndSettle();
+      final cards = cardRects();
+      final controls = [
+        '流局',
+        '一炮多響',
+        '數位骰子',
+      ].map((label) => tester.getRect(centerControl(label)));
+      final lastRound = tester.getRect(
+        find
+            .ancestor(of: find.text('上一局'), matching: find.byType(Container))
+            .first,
+      );
 
       expect(cards, hasLength(4));
-      final elements = [...cards, ...controls];
+      final elements = [...cards, ...controls, lastRound];
       for (var i = 0; i < elements.length; i++) {
         final rect = elements[i];
         expect(
@@ -154,15 +183,39 @@ void main() {
           );
         }
       }
-      final tableCenterY = bounds.center.dy;
-      expect(cards[0].center.dy, closeTo(tableCenterY, 0.5));
-      expect(cards[2].center.dy, closeTo(tableCenterY, 0.5));
-      expect(
-        cards[3].top - tableCenterY,
-        closeTo(tableCenterY - cards[1].bottom, 0.5),
-      );
     });
   }
+
+  testWidgets('窄螢幕標題完整顯示，音效與自動更新模式收進選單', (tester) async {
+    await showGame(tester, size: const Size(320, 568));
+    final title = find.text('東風東局');
+    expect(title, findsOneWidget);
+    expect(tester.getSize(title).width, greaterThan(60));
+    expect(find.byIcon(Icons.monitor), findsNothing);
+
+    await tester.tap(find.byType(PopupMenuButton<String>));
+    await tester.pumpAndSettle();
+    expect(find.text('自動更新模式'), findsOneWidget);
+    expect(find.textContaining('音效'), findsOneWidget);
+  });
+
+  testWidgets('寬螢幕維持原本的工具列按鈕', (tester) async {
+    await showGame(tester, size: const Size(800, 600));
+    expect(find.byIcon(Icons.monitor), findsOneWidget);
+  });
+
+  testWidgets('莊家卡面不透明，莊家標籤顯示連莊數', (tester) async {
+    final provider = await showGame(tester);
+    // 莊家 Alice 自摸 → 連 1
+    await provider.recordSelfDraw(winnerId: 'Alice', tai: 0, flowers: 0);
+    await tester.pumpAndSettle();
+    final dealerCard = tester.widget<Card>(
+      find.ancestor(of: find.text('Alice'), matching: find.byType(Card)),
+    );
+    expect(dealerCard.color, isNotNull);
+    expect(dealerCard.color!.a, 1.0);
+    expect(find.text('莊 連1'), findsOneWidget);
+  });
 
   testWidgets('橫向加大文字時仍能點擊一炮多響', (tester) async {
     await showGame(tester, size: const Size(812, 375), textScale: 2);
