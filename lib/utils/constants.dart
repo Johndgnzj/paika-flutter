@@ -31,6 +31,9 @@ class AppConstants {
   static const Color winColor = Color(0xFF4CAF50);
   static const Color loseColor = Color(0xFFE57373);
   static const Color dealerColor = Color(0xFFFFC022);
+  // 牌桌上非莊家座位卡的中性灰底色（淺色／深色主題）
+  static const Color seatCardColorLight = Color(0xFFEDEDED);
+  static const Color seatCardColorDark = Color(0xFF333333);
   
   // 尺寸
   static const double playerCardWidth = 150.0;

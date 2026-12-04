@@ -695,18 +695,23 @@ class _GamePlayScreenState extends State<GamePlayScreen> {
     final s = cardWidth / TableLayout.maxCardWidth;
     final textScale = TableLayout.textScaleFor(s);
     final colorScheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     // 莊家卡面：在卡片底色上疊一層淡金色後轉為不透明，避免牌桌框線透出、文字變淡
     final dealerCardColor = Color.alphaBlend(
       AppConstants.dealerColor.withValues(alpha: 0.16),
       colorScheme.surfaceContainerLow,
     );
+    // 非莊家卡面：中性灰（主題底色偏金），與莊家的金色卡面明顯區隔
+    final seatCardColor = isDark
+        ? AppConstants.seatCardColorDark
+        : AppConstants.seatCardColorLight;
 
     return TapScaleWrapper(
       onTap: onTap,
       child: Card(
         elevation: isDealer ? 6 : 4,
         margin: const EdgeInsets.all(TableLayout.cardMargin),
-        color: isDealer ? dealerCardColor : null,
+        color: isDealer ? dealerCardColor : seatCardColor,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16 * s),
           side: isDealer

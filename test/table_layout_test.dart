@@ -215,6 +215,15 @@ void main() {
     expect(dealerCard.color, isNotNull);
     expect(dealerCard.color!.a, 1.0);
     expect(find.text('莊 連1'), findsOneWidget);
+
+    // 非莊家卡面是中性灰（R=G=B），與莊家的金色卡面不同
+    final seatCard = tester.widget<Card>(
+      find.ancestor(of: find.text('Bob'), matching: find.byType(Card)),
+    );
+    final gray = seatCard.color!;
+    expect(gray.r, gray.g);
+    expect(gray.g, gray.b);
+    expect(gray, isNot(dealerCard.color));
   });
 
   testWidgets('橫向加大文字時仍能點擊一炮多響', (tester) async {
