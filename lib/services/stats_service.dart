@@ -377,16 +377,19 @@ class StatsService {
             // 我胡了對手（對手放槍）
             final opp = _findPlayer(game, round.loserId!);
             if (opp != null) {
-              final acc = _getOpponent(opponentMap, opp, keyOf);
+              final acc = _getOpponent(opponentMap, opp, keyOf(opp));
               acc.winsAgainst++;
               acc.winsBy++;
             }
           } else if (round.loserId == playerId) {
-            // 對手胡了我（我放槍；一炮多響時每位贏家各算一次）
+            // 對手胡了我（我放槍；一炮多響時每個對手檔案各算一次）
+            final seenWinners = <String>{};
             for (final winnerId in winners) {
               final opp = _findPlayer(game, winnerId);
               if (opp == null) continue;
-              final acc = _getOpponent(opponentMap, opp, keyOf);
+              final key = keyOf(opp);
+              if (!seenWinners.add(key)) continue;
+              final acc = _getOpponent(opponentMap, opp, key);
               acc.lossesAgainst++;
               acc.lossesBy++;
             }
@@ -394,13 +397,15 @@ class StatsService {
         }
       }
 
-      // 記錄同場對手
+      // 同一玩家檔案在這場牌局只計一次，即使合併後對應到多個座位。
+      final seenOpponents = <String>{};
       for (final opp in game.players) {
-        if (opp.id != playerId) {
-          final acc = _getOpponent(opponentMap, opp, keyOf);
-          acc.gamesTogether++;
-          acc.roundsTogether += game.rounds.length;
-        }
+        if (opp.id == playerId) continue;
+        final key = keyOf(opp);
+        if (!seenOpponents.add(key)) continue;
+        final acc = _getOpponent(opponentMap, opp, key);
+        acc.gamesTogether++;
+        acc.roundsTogether += game.rounds.length;
       }
     }
 
@@ -471,10 +476,10 @@ class StatsService {
   static _OpponentAccumulator _getOpponent(
     Map<String, _OpponentAccumulator> map,
     Player opp,
-    String Function(Player) keyOf,
+    String key,
   ) {
     final acc = map.putIfAbsent(
-      keyOf(opp),
+      key,
       () => _OpponentAccumulator(name: opp.name, emoji: opp.emoji),
     );
     acc.userId ??= opp.userId; // 記錄第一個非空 userId 作為頭像反查依據

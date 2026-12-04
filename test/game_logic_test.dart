@@ -8,7 +8,6 @@ import 'package:paika/providers/game_provider.dart';
 import 'package:paika/services/calculation_service.dart';
 import 'package:paika/services/sound_service.dart';
 import 'package:paika/services/stats_service.dart';
-import 'package:paika/widgets/swap_position_dialog.dart';
 
 Player p(String id) => Player(id: id, name: id, emoji: '🀄', userId: 'u$id');
 
@@ -133,27 +132,35 @@ void main() {
   });
 
   group('換位', () {
-    List<String> apply(List<String> from, List<(int, int)> steps) {
-      final w = List.of(from);
-      for (final (i, j) in steps) {
-        final t = w[i];
-        w[i] = w[j];
-        w[j] = t;
-      }
-      return w;
-    }
-
-    test('三人輪換、四人輪換、兩組互換都能完整達成', () {
+    test('換位一次更新座位、莊家和可回放的事件', () async {
       const from = ['A', 'B', 'C', 'D'];
-      for (final to in [
-        ['C', 'A', 'B', 'D'],
-        ['B', 'C', 'D', 'A'],
-        ['D', 'A', 'B', 'C'],
-        ['B', 'A', 'D', 'C'],
-        ['A', 'B', 'C', 'D'],
+      for (final (to, swapCount) in [
+        (['C', 'A', 'B', 'D'], 2),
+        (['B', 'C', 'D', 'A'], 3),
+        (['D', 'A', 'B', 'C'], 3),
+        (['B', 'A', 'D', 'C'], 2),
+        (from, 0),
       ]) {
-        expect(apply(from, SwapPositionDialog.swapSteps(from, to)), to,
-            reason: 'target $to');
+        final provider = await newProvider();
+        await provider.recordDraw();
+        final updates = <Game>[];
+        provider.addListener(() => updates.add(provider.currentGame!));
+
+        final gameId = provider.currentGame!.id;
+        await provider.reorderPlayers(gameId: gameId, playerIds: to);
+        await provider.reorderPlayers(gameId: gameId, playerIds: to);
+        final game = provider.currentGame!;
+
+        expect(game.players.map((p) => p.id), to);
+        expect(game.dealer.id, 'A');
+        expect(game.dealerSeat, to.indexOf('A'));
+        expect(
+          game.events.map((event) => event.afterRoundIndex),
+          List.filled(swapCount, 0),
+        );
+        expect(game.playersAtRound(0).map((p) => p.id), from);
+        expect(updates, swapCount == 0 ? isEmpty : equals([game]));
+        provider.dispose();
       }
     });
   });

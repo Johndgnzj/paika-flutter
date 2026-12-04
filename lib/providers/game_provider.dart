@@ -1014,36 +1014,82 @@ class GameProvider with ChangeNotifier {
 
   /// 更換玩家位置
   Future<void> swapPlayers(int seat1, int seat2) async {
-    if (_currentGame == null) return;
-    if (seat1 < 0 || seat1 >= 4 || seat2 < 0 || seat2 >= 4) return;
+    final game = _currentGame;
+    if (game == null) return;
+    final playerIds = game.players.map((player) => player.id).toList();
+    if (seat1 < 0 ||
+        seat1 >= playerIds.length ||
+        seat2 < 0 ||
+        seat2 >= playerIds.length) {
+      return;
+    }
+    final first = playerIds[seat1];
+    playerIds[seat1] = playerIds[seat2];
+    playerIds[seat2] = first;
+    await reorderPlayers(gameId: game.id, playerIds: playerIds);
+  }
 
-    final event = GameEvent(
-      id: _uuid.v4(),
-      timestamp: DateTime.now(),
-      type: GameEventType.swapPlayers,
-      data: {'seat1': seat1, 'seat2': seat2},
-      afterRoundIndex: _currentGame!.rounds.length - 1,
-    );
-
-    final players = List<Player>.from(_currentGame!.players);
-    final temp = players[seat1];
-    players[seat1] = players[seat2];
-    players[seat2] = temp;
-
-    int newDealerSeat = _currentGame!.dealerSeat;
-    if (newDealerSeat == seat1) {
-      newDealerSeat = seat2;
-    } else if (newDealerSeat == seat2) {
-      newDealerSeat = seat1;
+  /// 將牌局換成指定座位排列，一次儲存座位、莊家與所有換位事件。
+  Future<void> reorderPlayers({
+    required String gameId,
+    required List<String> playerIds,
+  }) async {
+    final game = _currentGame;
+    if (game == null ||
+        game.id != gameId ||
+        game.status != GameStatus.playing) {
+      throw StateError('目前牌局已變更');
+    }
+    final requestedIds = playerIds.toSet();
+    if (playerIds.length != game.players.length ||
+        requestedIds.length != playerIds.length ||
+        !game.players
+            .map((player) => player.id)
+            .toSet()
+            .containsAll(requestedIds)) {
+      throw ArgumentError('換位需要包含所有玩家，每位玩家只可出現一次');
     }
 
-    _currentGame = _currentGame!.copyWith(
-      players: players,
-      dealerSeat: newDealerSeat,
-      events: [..._currentGame!.events, event],
-    );
+    final players = List<Player>.of(game.players);
+    final swaps = <GameEvent>[];
+    final timestamp = DateTime.now();
+    for (var seat1 = 0; seat1 < players.length; seat1++) {
+      final target = playerIds[seat1];
+      if (players[seat1].id == target) continue;
+      final seat2 = players.indexWhere(
+        (player) => player.id == target,
+        seat1 + 1,
+      );
+      final first = players[seat1];
+      players[seat1] = players[seat2];
+      players[seat2] = first;
+      swaps.add(
+        GameEvent(
+          id: _uuid.v4(),
+          timestamp: timestamp,
+          type: GameEventType.swapPlayers,
+          data: {'seat1': seat1, 'seat2': seat2},
+          afterRoundIndex: game.rounds.length - 1,
+        ),
+      );
+    }
+    if (swaps.isEmpty) return;
 
-    await _saveCurrentGame();
+    final updatedGame = game.copyWith(
+      players: players,
+      dealerSeat: players.indexWhere((player) => player.id == game.dealer.id),
+      events: [...game.events, ...swaps],
+    );
+    _currentGame = updatedGame;
+    try {
+      await _saveCurrentGame();
+    } catch (_) {
+      if (identical(_currentGame, updatedGame)) {
+        _currentGame = game;
+        notifyListeners();
+      }
+      rethrow;
+    }
     notifyListeners();
   }
 

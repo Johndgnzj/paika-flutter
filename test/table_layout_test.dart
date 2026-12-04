@@ -1,20 +1,39 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:paika/models/player.dart';
 import 'package:paika/providers/game_provider.dart';
 import 'package:paika/screens/game_play_screen.dart';
 import 'package:paika/widgets/multi_win_dialog.dart';
+import 'package:paika/widgets/swap_position_dialog.dart';
 import 'package:provider/provider.dart';
+
+class _PendingReorderProvider extends GameProvider {
+  final readyToSave = Completer<void>();
+  int confirmations = 0;
+
+  @override
+  Future<void> reorderPlayers({
+    required String gameId,
+    required List<String> playerIds,
+  }) async {
+    confirmations++;
+    await readyToSave.future;
+    await super.reorderPlayers(gameId: gameId, playerIds: playerIds);
+  }
+}
 
 Future<GameProvider> showGame(
   WidgetTester tester, {
+  GameProvider? gameProvider,
   Size size = const Size(800, 600),
   EdgeInsets padding = EdgeInsets.zero,
   double textScale = 1,
 }) async {
   await tester.binding.setSurfaceSize(size);
   addTearDown(() => tester.binding.setSurfaceSize(null));
-  final provider = GameProvider();
+  final provider = gameProvider ?? GameProvider();
   addTearDown(provider.dispose);
   await provider.createGame(
     players: [
@@ -48,6 +67,36 @@ Finder centerControl(String label) =>
     find.ancestor(of: find.text(label), matching: find.byType(Container)).first;
 
 void main() {
+  testWidgets('換位儲存中重複確認只提交一次', (tester) async {
+    final provider = _PendingReorderProvider();
+    await showGame(tester, gameProvider: provider);
+    await tester.tap(find.byType(PopupMenuButton<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('換位置'));
+    await tester.pumpAndSettle();
+
+    final dialog = find.byType(SwapPositionDialog);
+    for (final name in ['Alice', 'Charlie', 'Bob', 'Alice']) {
+      await tester.tap(find.descendant(of: dialog, matching: find.text(name)));
+      await tester.pumpAndSettle();
+    }
+    final confirm = find.widgetWithText(ElevatedButton, '✓ 確認');
+    await tester.tap(confirm);
+    await tester.tap(confirm);
+    await tester.pump();
+
+    expect(provider.confirmations, 1);
+    expect(tester.widget<ElevatedButton>(confirm).onPressed, isNull);
+
+    provider.readyToSave.complete();
+    await tester.pumpAndSettle();
+    final game = provider.currentGame!;
+    expect(dialog, findsNothing);
+    expect(game.players.map((p) => p.id), ['Charlie', 'Alice', 'Bob', 'Diana']);
+    expect(game.dealer.id, 'Alice');
+    expect(game.events, hasLength(2));
+  });
+
   const cases = [
     (Size(375, 756), EdgeInsets.only(bottom: 34), 1.0),
     (Size(320, 556), EdgeInsets.zero, 1.0),

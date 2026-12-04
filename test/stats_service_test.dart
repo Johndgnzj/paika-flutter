@@ -90,6 +90,50 @@ void main() {
     expect(stats.opponents.where((o) => o.name == '小明').length, 2);
   });
 
+  test('合併檔案對應同場的多個座位時，每場與每局只計一次', () {
+    final now = DateTime.now();
+    final games = [
+      Game(
+        id: 'merged',
+        createdAt: now,
+        settings: const GameSettings(),
+        players: [
+          p('A'),
+          p('B'),
+          p('C').copyWith(userId: 'uB'),
+          p('D'),
+        ],
+        rounds: [round(RoundType.win, winner: 'A', loser: 'C')],
+      ),
+      Game(
+        id: 'alias',
+        createdAt: now,
+        settings: const GameSettings(),
+        players: [
+          p('A'),
+          p('B'),
+          p('C').copyWith(userId: 'old-uB'),
+          p('D'),
+        ],
+        rounds: [
+          round(RoundType.multiWin, winners: ['B', 'C'], loser: 'A'),
+          round(RoundType.draw),
+        ],
+      ),
+    ];
+    final stats = StatsService.getPlayerStats(
+      ['uA'],
+      games,
+      timeRange: TimeRange.custom,
+      opponentKeyOf: (p) => p.userId == 'old-uB' ? 'uB' : p.userId!,
+    );
+    final opponent = stats.opponents.singleWhere((o) => o.userId == 'uB');
+    expect(opponent.gamesTogether, 2);
+    expect(opponent.roundsTogether, 3);
+    expect(opponent.winsBy, 1);
+    expect(opponent.lossesBy, 1);
+  });
+
   testWidgets('統計頁區分同名的跨帳號對手，並保留明確合併的統計', (tester) async {
     final auth = TestAuth();
     final provider = GameProvider();
