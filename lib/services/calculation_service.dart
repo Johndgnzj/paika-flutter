@@ -1,5 +1,4 @@
 import '../models/game.dart';
-import '../models/player.dart';
 import '../models/round.dart';
 import '../models/settings.dart';
 
@@ -136,7 +135,9 @@ class CalculationService {
     
     final changes = <String, int>{};
     
-    if (settings.falseWinPayAll) {
+    // 「只賠莊家」時若詐胡者本身就是莊家，沒有莊家可收，改為賠三家，維持零和。
+    final payAll = settings.falseWinPayAll || falserId == game.dealer.id;
+    if (payAll) {
       // 賠三家
       for (var player in game.players) {
         if (player.id == falserId) {
@@ -146,7 +147,7 @@ class CalculationService {
         }
       }
     } else {
-      // 只賠莊家（或特定一家）
+      // 只賠莊家
       final dealer = game.dealer;
       for (var player in game.players) {
         if (player.id == falserId) {
@@ -307,52 +308,58 @@ class CalculationService {
     }
   }
 
-  /// 計算某一局的有效台數（含莊家、連莊加台）
-  /// 用於音效判斷、統計顯示等需要完整台數的場景
-  static int effectiveTaiFromRound(
-    Round round,
-    GameSettings settings,
-    List<Player> players,
-  ) {
-    int tai = round.tai + round.flowers;
+  /// 計算某一局的有效台數（含自摸、莊家、連莊加台），與實際計分規則一致。
+  /// 用於音效判斷、公告與統計顯示等需要完整台數的場景。
+  ///
+  /// - 莊家以「該局當時」的莊家判斷（換位後也正確）。
+  /// - 莊家台與連莊台只在莊家參與（莊家胡或莊家放槍；自摸時莊家必定參與）時加。
+  /// - 一炮多響依 [winnerId] 取該贏家自己的台數（未指定時取第一位贏家）。
+  /// - 舊的一炮多響若缺少台數快照，實得金額也無法保證使用了目前的底台，回傳 null。
+  static int? effectiveTaiFromRound(
+    Game game,
+    Round round, {
+    String? winnerId,
+  }) {
+    final settings = game.settings;
+    final dealerId = game.dealerIdOfRound(round);
 
-    // 自摸加台
+    int tai = round.tai + round.flowers;
+    bool dealerInvolved;
+    switch (round.type) {
+      case RoundType.win:
+        dealerInvolved =
+            dealerId != null &&
+            (round.winnerId == dealerId || round.loserId == dealerId);
+        break;
+      case RoundType.multiWin:
+        final wid = winnerId ?? round.winnerIds.firstOrNull;
+        final recordedTai = round.winnerTaiMap[wid];
+        if (recordedTai == null) return null;
+        tai = recordedTai;
+        dealerInvolved =
+            dealerId != null && (wid == dealerId || round.loserId == dealerId);
+        break;
+      case RoundType.selfDraw:
+        // 自摸時莊家必定參與（莊家自摸或莊家付錢）
+        dealerInvolved = true;
+        break;
+      case RoundType.falseWin:
+      case RoundType.draw:
+        dealerInvolved = false;
+        break;
+    }
+
     if (round.type == RoundType.selfDraw && settings.selfDrawAddTai) {
       tai += 1;
     }
-
-    // 判斷莊家是否參與本局
-    bool dealerInvolved = false;
-    if (round.dealerSeat >= 0 && round.dealerSeat < players.length) {
-      final dealerPlayer = players[round.dealerSeat];
-      switch (round.type) {
-        case RoundType.win:
-          dealerInvolved = round.winnerId == dealerPlayer.id ||
-              round.loserId == dealerPlayer.id;
-          break;
-        case RoundType.multiWin:
-          dealerInvolved = round.winnerIds.contains(dealerPlayer.id) ||
-              round.loserId == dealerPlayer.id;
-          break;
-        case RoundType.selfDraw:
-          // 自摸時莊家必定參與（不管是莊家自摸還是莊家付錢）
-          dealerInvolved = true;
-          break;
-        default:
-          dealerInvolved = false;
-      }
-    }
-
-    // 莊家加台
     if (dealerInvolved && settings.dealerTai) {
       tai += 1;
     }
-
-    // 連莊加台
-    if (settings.consecutiveTai && round.consecutiveWins > 0) {
+    if (dealerInvolved &&
+        settings.consecutiveTai &&
+        round.consecutiveWins > 0) {
       tai += round.consecutiveWins * 2;
     }
-
     return tai;
   }
 }

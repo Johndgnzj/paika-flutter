@@ -20,6 +20,16 @@ class GameEvent {
     required this.afterRoundIndex,
   });
 
+  GameEvent copyWith({int? afterRoundIndex}) {
+    return GameEvent(
+      id: id,
+      timestamp: timestamp,
+      type: type,
+      data: data,
+      afterRoundIndex: afterRoundIndex ?? this.afterRoundIndex,
+    );
+  }
+
   /// 從 JSON 反序列化
   factory GameEvent.fromJson(Map<String, dynamic> json) {
     return GameEvent(

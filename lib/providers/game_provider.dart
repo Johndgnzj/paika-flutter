@@ -127,6 +127,19 @@ class GameProvider with ChangeNotifier {
     return null;
   }
 
+  /// 統計只用有明確對應的玩家檔案。舊牌局沒有 profileId 才用名稱。
+  String opponentKeyForPlayer(Player player) {
+    final id = player.userId;
+    if (id == null) return 'name:${player.name}';
+    if (_playerProfiles.any((profile) => profile.id == id)) {
+      return 'profile:$id';
+    }
+    for (final profile in _playerProfiles) {
+      if (profile.mergedProfileIds.contains(id)) return 'profile:${profile.id}';
+    }
+    return 'profile:$id';
+  }
+
   /// 當 AuthService 狀態變化時呼叫
   void onAuthChanged(AuthService authService) {
     final newAccountId = authService.uid;
@@ -596,7 +609,12 @@ class GameProvider with ChangeNotifier {
       final newerLastPlayedAt = keepProfile.lastPlayedAt.isAfter(mergeProfile.lastPlayedAt)
           ? keepProfile.lastPlayedAt
           : mergeProfile.lastPlayedAt;
-      final updatedMergedIds = [...keepProfile.mergedProfileIds, mergeId];
+      // 被合併者先前合併過的 profileId 也要一併帶過來，否則多層合併後統計會漏掉舊牌局
+      final updatedMergedIds = {
+        ...keepProfile.mergedProfileIds,
+        mergeId,
+        ...mergeProfile.mergedProfileIds,
+      }.where((id) => id != keepId).toList();
 
       _playerProfiles[keepIndex] = keepProfile.copyWith(
         lastPlayedAt: newerLastPlayedAt,
@@ -785,6 +803,7 @@ class GameProvider with ChangeNotifier {
     String? notes,
     List<String> handPatternIds = const [],
     Map<String, List<String>> winnerHandPatterns = const {},
+    Map<String, int> winnerTaiMap = const {},
     DiceRuleMode diceMode = DiceRuleMode.none,
     int diceFactor = 1,
   }) {
@@ -803,9 +822,11 @@ class GameProvider with ChangeNotifier {
       consecutiveWins: _currentGame!.consecutiveWins,
       jiangNumber: _currentGame!.jiangNumber,
       jiangStartDealerPassCount: _currentGame!.currentJiang?.startDealerPassCount ?? 0,
+      dealerId: _currentGame!.dealer.id,
       notes: notes,
       handPatternIds: handPatternIds,
       winnerHandPatterns: winnerHandPatterns,
+      winnerTaiMap: winnerTaiMap,
       diceMode: diceMode,
       diceFactor: diceFactor,
     );
@@ -950,6 +971,9 @@ class GameProvider with ChangeNotifier {
       tai: primaryTai,
       scoreChanges: scoreChanges,
       winnerHandPatterns: winnerHandPatterns,
+      winnerTaiMap: {
+        for (final id in winnerIds) id: (taiMap[id] ?? 0) + (flowerMap[id] ?? 0),
+      },
     );
 
     _currentGame = _currentGame!.addRound(round);
@@ -990,36 +1014,82 @@ class GameProvider with ChangeNotifier {
 
   /// 更換玩家位置
   Future<void> swapPlayers(int seat1, int seat2) async {
-    if (_currentGame == null) return;
-    if (seat1 < 0 || seat1 >= 4 || seat2 < 0 || seat2 >= 4) return;
+    final game = _currentGame;
+    if (game == null) return;
+    final playerIds = game.players.map((player) => player.id).toList();
+    if (seat1 < 0 ||
+        seat1 >= playerIds.length ||
+        seat2 < 0 ||
+        seat2 >= playerIds.length) {
+      return;
+    }
+    final first = playerIds[seat1];
+    playerIds[seat1] = playerIds[seat2];
+    playerIds[seat2] = first;
+    await reorderPlayers(gameId: game.id, playerIds: playerIds);
+  }
 
-    final event = GameEvent(
-      id: _uuid.v4(),
-      timestamp: DateTime.now(),
-      type: GameEventType.swapPlayers,
-      data: {'seat1': seat1, 'seat2': seat2},
-      afterRoundIndex: _currentGame!.rounds.length - 1,
-    );
-
-    final players = List<Player>.from(_currentGame!.players);
-    final temp = players[seat1];
-    players[seat1] = players[seat2];
-    players[seat2] = temp;
-
-    int newDealerSeat = _currentGame!.dealerSeat;
-    if (newDealerSeat == seat1) {
-      newDealerSeat = seat2;
-    } else if (newDealerSeat == seat2) {
-      newDealerSeat = seat1;
+  /// 將牌局換成指定座位排列，一次儲存座位、莊家與所有換位事件。
+  Future<void> reorderPlayers({
+    required String gameId,
+    required List<String> playerIds,
+  }) async {
+    final game = _currentGame;
+    if (game == null ||
+        game.id != gameId ||
+        game.status != GameStatus.playing) {
+      throw StateError('目前牌局已變更');
+    }
+    final requestedIds = playerIds.toSet();
+    if (playerIds.length != game.players.length ||
+        requestedIds.length != playerIds.length ||
+        !game.players
+            .map((player) => player.id)
+            .toSet()
+            .containsAll(requestedIds)) {
+      throw ArgumentError('換位需要包含所有玩家，每位玩家只可出現一次');
     }
 
-    _currentGame = _currentGame!.copyWith(
-      players: players,
-      dealerSeat: newDealerSeat,
-      events: [..._currentGame!.events, event],
-    );
+    final players = List<Player>.of(game.players);
+    final swaps = <GameEvent>[];
+    final timestamp = DateTime.now();
+    for (var seat1 = 0; seat1 < players.length; seat1++) {
+      final target = playerIds[seat1];
+      if (players[seat1].id == target) continue;
+      final seat2 = players.indexWhere(
+        (player) => player.id == target,
+        seat1 + 1,
+      );
+      final first = players[seat1];
+      players[seat1] = players[seat2];
+      players[seat2] = first;
+      swaps.add(
+        GameEvent(
+          id: _uuid.v4(),
+          timestamp: timestamp,
+          type: GameEventType.swapPlayers,
+          data: {'seat1': seat1, 'seat2': seat2},
+          afterRoundIndex: game.rounds.length - 1,
+        ),
+      );
+    }
+    if (swaps.isEmpty) return;
 
-    await _saveCurrentGame();
+    final updatedGame = game.copyWith(
+      players: players,
+      dealerSeat: players.indexWhere((player) => player.id == game.dealer.id),
+      events: [...game.events, ...swaps],
+    );
+    _currentGame = updatedGame;
+    try {
+      await _saveCurrentGame();
+    } catch (_) {
+      if (identical(_currentGame, updatedGame)) {
+        _currentGame = game;
+        notifyListeners();
+      }
+      rethrow;
+    }
     notifyListeners();
   }
 
@@ -1073,8 +1143,11 @@ class GameProvider with ChangeNotifier {
   Future<void> updateSettings(GameSettings newSettings) async {
     _settings = newSettings;
     if (_currentGame != null) {
-      // 設定頁修改後，當前牌局也要使用新設定；否則詐胡等計算仍讀取建局時的舊快照。
-      _currentGame = _currentGame!.copyWith(settings: newSettings);
+      // 設定頁的規則（詐胡、自訂牌型等）要即時套用到進行中牌局，
+      // 但底台與加台規則是開局時為該牌局選定的，不能被全域設定覆蓋。
+      _currentGame = _currentGame!.copyWith(
+        settings: _currentGame!.settings.withAccountRulesFrom(newSettings),
+      );
       await _saveCurrentGame();
     }
     if (_currentAccountId != null) {
@@ -1135,9 +1208,19 @@ class GameProvider with ChangeNotifier {
     notifyListeners();
   }
 
-  /// 記錄自訂 Round
-  Future<void> recordCustomRound(Round round) async {
+  /// 記錄流局（不計分，莊家連莊）
+  Future<void> recordDraw() async {
     if (_currentGame == null) return;
+
+    // 與其他局相同：先確保當前將存在（滿 16 次過莊時開新將），再建立快照
+    _ensureCurrentJiang();
+
+    final round = _createRound(
+      type: RoundType.draw,
+      tai: 0,
+      scoreChanges: CalculationService.calculateDraw(game: _currentGame!),
+      notes: '流局',
+    );
 
     _currentGame = _currentGame!.addRound(round);
     await _saveCurrentGame();

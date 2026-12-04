@@ -19,11 +19,37 @@ class SwapPositionDialog extends StatefulWidget {
 class _SwapPositionDialogState extends State<SwapPositionDialog> {
   late List<Player> _players;
   int? _selectedIndex;
+  bool _isSaving = false;
+  bool _saveFailed = false;
 
   @override
   void initState() {
     super.initState();
     _players = List.from(widget.game.players);
+  }
+
+  Future<void> _confirm() async {
+    if (_isSaving) return;
+    setState(() {
+      _isSaving = true;
+      _saveFailed = false;
+    });
+
+    try {
+      await context.read<GameProvider>().reorderPlayers(
+        gameId: widget.game.id,
+        playerIds: _players.map((player) => player.id).toList(),
+      );
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _isSaving = false;
+          _saveFailed = true;
+        });
+      }
+      return;
+    }
+    if (mounted) Navigator.pop(context);
   }
 
   @override
@@ -50,7 +76,7 @@ class _SwapPositionDialogState extends State<SwapPositionDialog> {
     // 邊距
     final margin = (containerSize - tableSize) / 2;
 
-    return Dialog(
+    final dialog = Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 24),
       child: Container(
         padding: const EdgeInsets.all(12),
@@ -70,7 +96,7 @@ class _SwapPositionDialogState extends State<SwapPositionDialog> {
                 const Spacer(),
                 IconButton(
                   icon: const Icon(Icons.close),
-                  onPressed: () => Navigator.pop(context),
+                  onPressed: _isSaving ? null : () => Navigator.pop(context),
                 ),
               ],
             ),
@@ -78,11 +104,15 @@ class _SwapPositionDialogState extends State<SwapPositionDialog> {
             const Divider(),
             const SizedBox(height: 16),
             
-            const Text(
-              '點選兩位玩家來交換位置',
-              style: TextStyle(color: Colors.grey),
+            Text(
+              _saveFailed ? '儲存換位失敗，請重試。' : '點選兩位玩家來交換位置',
+              style: TextStyle(
+                color: _saveFailed
+                    ? Theme.of(context).colorScheme.error
+                    : Colors.grey,
+              ),
             ),
-            
+
             const SizedBox(height: 24),
             
             // 麻將桌視圖
@@ -126,33 +156,12 @@ class _SwapPositionDialogState extends State<SwapPositionDialog> {
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
                 TextButton(
-                  onPressed: () => Navigator.pop(context),
+                  onPressed: _isSaving ? null : () => Navigator.pop(context),
                   child: const Text('取消'),
                 ),
                 const SizedBox(width: 16),
                 ElevatedButton(
-                  onPressed: _hasChanged()
-                      ? () async {
-                          final provider = context.read<GameProvider>();
-                          
-                          // 找出差異並交換
-                          for (int i = 0; i < 4; i++) {
-                            if (_players[i].id != widget.game.players[i].id) {
-                              // 找到交換的目標位置
-                              for (int j = i + 1; j < 4; j++) {
-                                if (_players[i].id == widget.game.players[j].id) {
-                                  await provider.swapPlayers(i, j);
-                                  break;
-                                }
-                              }
-                            }
-                          }
-                          
-                          if (context.mounted) {
-                            Navigator.pop(context);
-                          }
-                        }
-                      : null,
+                  onPressed: !_isSaving && _hasChanged() ? _confirm : null,
                   child: const Text('✓ 確認'),
                 ),
               ],
@@ -161,6 +170,7 @@ class _SwapPositionDialogState extends State<SwapPositionDialog> {
         ),
       ),
     );
+    return PopScope(canPop: !_isSaving, child: dialog);
   }
 
   List<Widget> _buildPlayerPositions({
@@ -171,7 +181,7 @@ class _SwapPositionDialogState extends State<SwapPositionDialog> {
   }) {
     return List.generate(4, (index) {
       final player = _players[index];
-      final windPos = (index - widget.game.dealerSeat + 4) % 4;
+      final windPos = widget.game.seatWindIndex(index); // 與牌桌相同規則
       final windName = AppConstants.windNames[windPos];
       final isSelected = _selectedIndex == index;
       
@@ -293,6 +303,7 @@ class _SwapPositionDialogState extends State<SwapPositionDialog> {
   }
 
   void _onPlayerTap(int index) {
+    if (_isSaving) return;
     setState(() {
       if (_selectedIndex == null) {
         // 第一次點選

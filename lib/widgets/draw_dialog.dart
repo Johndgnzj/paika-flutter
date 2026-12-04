@@ -1,9 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/game.dart';
-import '../models/round.dart';
 import '../providers/game_provider.dart';
-import 'package:uuid/uuid.dart';
 
 /// 流局對話框 - 簡化版，直接確認即可
 class DrawDialog extends StatelessWidget {
@@ -35,29 +33,7 @@ class DrawDialog extends StatelessWidget {
   }
 
   Future<void> _recordDraw(BuildContext context) async {
-    final provider = context.read<GameProvider>();
-
-    // 流局不計分
-    final scoreChanges = <String, int>{};
-    for (var player in game.players) {
-      scoreChanges[player.id] = 0;
-    }
-
-    const uuid = Uuid();
-    final round = Round(
-      id: uuid.v4(),
-      timestamp: DateTime.now(),
-      type: RoundType.draw,
-      tai: 0,
-      scoreChanges: scoreChanges,
-      dealerPassCount: game.dealerPassCount,
-      dealerSeat: game.dealerSeat,
-      consecutiveWins: game.consecutiveWins,
-      jiangNumber: game.jiangNumber,
-      jiangStartDealerPassCount: game.currentJiang?.startDealerPassCount ?? 0,
-      notes: '流局',
-    );
-
-    await provider.recordCustomRound(round);
+    // 由 provider 以最新牌局狀態建立快照（含換將判斷）
+    await context.read<GameProvider>().recordDraw();
   }
 }

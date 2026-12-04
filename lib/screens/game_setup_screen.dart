@@ -579,7 +579,9 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
       return;
     }
 
-    final settings = GameSettings(
+    final provider = context.read<GameProvider>();
+    // 以帳號設定為基礎（保留詐胡規則、自訂牌型等），再套上本局選定的底台與加台規則
+    final settings = provider.settings.copyWith(
       baseScore: _baseScore,
       maxTai: _maxTai,
       selfDrawAddTai: _selfDrawAddTai,
@@ -587,7 +589,6 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
       consecutiveTai: _consecutiveTai,
     );
 
-    final provider = context.read<GameProvider>();
     await provider.createGame(
       players: _players,
       customSettings: settings,

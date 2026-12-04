@@ -91,6 +91,56 @@ class Game {
   /// 獲取莊家
   Player get dealer => players[dealerSeat];
 
+  /// 指定座位的風位索引（0=東 1=南 2=西 3=北）。牌桌、換位、指定莊家等畫面共用此規則。
+  /// 指定 [nextDealerSeat] 時，預覽確認換莊後的風位。
+  int seatWindIndex(
+    int seat, {
+    int? nextDealerSeat,
+    bool recalculateWind = false,
+  }) {
+    final nextDealer = nextDealerSeat ?? dealerSeat;
+    final startSeat = recalculateWind
+        ? nextDealer
+        : currentJiang?.startDealerSeat ?? (nextDealer - juInCircle + 4) % 4;
+    return (seat - startSeat + 4) % 4;
+  }
+
+  /// 第 [roundIndex] 局開始時的座位排列：從目前座位反向還原之後發生的換位。
+  List<Player> playersAtRound(int roundIndex) {
+    final seated = List<Player>.from(players);
+    final laterSwaps = events
+        .where((e) =>
+            e.type == GameEventType.swapPlayers &&
+            e.afterRoundIndex >= roundIndex)
+        .toList();
+    for (final event in laterSwaps.reversed) {
+      final seat1 = event.data['seat1'] as int;
+      final seat2 = event.data['seat2'] as int;
+      final temp = seated[seat1];
+      seated[seat1] = seated[seat2];
+      seated[seat2] = temp;
+    }
+    return seated;
+  }
+
+  /// 該局莊家的 playerId（新資料直接讀快照；舊資料依當時座位反推）
+  String? dealerIdOfRound(Round round) {
+    if (round.dealerId != null) return round.dealerId;
+    if (round.dealerSeat < 0 || round.dealerSeat >= players.length) return null;
+    final index = rounds.indexWhere((r) => r.id == round.id);
+    final seated = index >= 0 ? playersAtRound(index) : players;
+    return seated[round.dealerSeat].id;
+  }
+
+  /// 該局莊家（找不到時回 null）
+  Player? dealerOfRound(Round round) {
+    final id = dealerIdOfRound(round);
+    for (final p in players) {
+      if (p.id == id) return p;
+    }
+    return null;
+  }
+
   /// 獲取當前風位顯示（圈+局）
   /// 例如：東風東局、東風南局、南風西局
   String get currentWindDisplay {
@@ -278,13 +328,22 @@ class Game {
         restoredDealerSeat = seat1;
       }
     }
+    // 被還原那局之後的事件，現在變成「發生在新的最後一局之後」。
+    // 必須改寫 afterRoundIndex，否則之後重記一局再還原時，
+    // 這些已經反映在座位上的換位會被當成新事件再套用一次。
+    final lastIndex = newRounds.length - 1;
+    final rebasedEvents = events
+        .map((e) => e.afterRoundIndex > lastIndex
+            ? e.copyWith(afterRoundIndex: lastIndex)
+            : e)
+        .toList();
     return copyWith(
       rounds: newRounds,
       dealerSeat: restoredDealerSeat,
       dealerPassCount: lastRound.dealerPassCount,
       consecutiveWins: lastRound.consecutiveWins,
       jiangs: restoredJiangs,
-      events: events,
+      events: rebasedEvents,
     );
   }
 

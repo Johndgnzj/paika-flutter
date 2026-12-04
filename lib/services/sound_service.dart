@@ -2,9 +2,8 @@
 import 'sound_player_stub.dart'
     if (dart.library.js_interop) 'sound_player_web.dart';
 
-import '../models/player.dart';
+import '../models/game.dart';
 import '../models/round.dart';
-import '../models/settings.dart';
 import 'calculation_service.dart';
 
 /// 音效檔案路徑（Flutter Web URL = /assets/<key>，key 包含 assets/ 前綴）
@@ -21,9 +20,8 @@ class SoundEffects {
 class SoundService {
   /// 根據局結果選擇對應音效（回傳 asset 路徑，null = 不播）
   static String? selectEffect({
+    required Game game,
     required Round round,
-    required GameSettings settings,
-    required List<Player> players,
   }) {
     switch (round.type) {
       case RoundType.draw:
@@ -32,15 +30,27 @@ class SoundService {
       case RoundType.win:
       case RoundType.selfDraw:
       case RoundType.multiWin:
-        // 規則1：有效台數 >= 6
-        final eff = CalculationService.effectiveTaiFromRound(round, settings, players);
-        if (eff >= 6) return SoundEffects.highTai;
+        // 規則1：有效台數 >= 6（一炮多響取各贏家中最高）
+        final winners = round.type == RoundType.multiWin
+            ? round.winnerIds
+            : <String?>[round.winnerId];
+        final highTai = winners.any((winnerId) {
+          final tai =
+              CalculationService.effectiveTaiFromRound(
+                game,
+                round,
+                winnerId: winnerId,
+              ) ??
+              round.recordedMultiWinTai(winnerId);
+          return tai != null && tai >= 6;
+        });
+        if (highTai) return SoundEffects.highTai;
 
-        // 規則2：莊家連一以上且莊家是本局贏家
-        if (round.consecutiveWins >= 1 && round.dealerSeat < players.length) {
-          final dealerPlayer = players[round.dealerSeat];
-          final dealerWon = round.winnerId == dealerPlayer.id ||
-              round.winnerIds.contains(dealerPlayer.id);
+        // 規則2：莊家連一以上且莊家是本局贏家（以該局當時的莊家判斷）
+        if (round.consecutiveWins >= 1) {
+          final dealerId = game.dealerIdOfRound(round);
+          final dealerWon = dealerId != null &&
+              (round.winnerId == dealerId || round.winnerIds.contains(dealerId));
           if (dealerWon) return SoundEffects.dealerCons;
         }
 
@@ -62,14 +72,13 @@ class SoundService {
 
   /// 播放對應局結果的音效
   static Future<void> playForRound({
+    required Game game,
     required Round round,
-    required GameSettings settings,
-    required List<Player> players,
     required bool enabled,
     required double volume,
   }) async {
     if (!enabled) return;
-    final path = selectEffect(round: round, settings: settings, players: players);
+    final path = selectEffect(game: game, round: round);
     if (path == null) return;
     await SoundPlayer.play(path, volume);
   }

@@ -44,12 +44,14 @@ class Round {
   final int consecutiveWins;  // 該局的連莊數
   final int jiangNumber;      // 該局的將號（實際值，不是計算）
   final int jiangStartDealerPassCount; // 該將的起始 dealerPassCount
+  final String? dealerId;     // 該局莊家的 playerId（舊資料為 null，需以座位反推）
 
   final String? notes;      // 備註
 
   // ★ 牌型記錄
   final List<String> handPatternIds;              // win/selfDraw 的牌型
   final Map<String, List<String>> winnerHandPatterns; // multiWin 各贏家的牌型 {winnerId: [patternId]}
+  final Map<String, int> winnerTaiMap; // multiWin 各贏家的台數（含花）{winnerId: tai}
 
   // ★ 骰規（倍數規則）—— 只影響金額，不影響台數
   final DiceRuleMode diceMode;
@@ -70,15 +72,24 @@ class Round {
     this.consecutiveWins = 0,
     required this.jiangNumber,
     required this.jiangStartDealerPassCount,
+    this.dealerId,
     this.notes,
     this.handPatternIds = const [],
     this.winnerHandPatterns = const {},
+    this.winnerTaiMap = const {},
     this.diceMode = DiceRuleMode.none,
     this.diceFactor = 1,
   });
 
   /// 計算實際台數（包含花牌）
   int get totalTai => tai + flowers;
+
+  /// 舊的一炮多響只保存第一位贏家的原始台數。
+  int? recordedMultiWinTai(String? winnerId) {
+    if (type != RoundType.multiWin || winnerId == null) return null;
+    return winnerTaiMap[winnerId] ??
+        (winnerIds.firstOrNull == winnerId ? totalTai : null);
+  }
 
   /// ★ 衍生計算：風圈 (0=東 1=南 2=西 3=北)
   int get windCircle {
@@ -139,10 +150,14 @@ class Round {
       consecutiveWins: json['consecutiveWins'] as int? ?? 0,
       jiangNumber: jiangNumber,
       jiangStartDealerPassCount: jiangStartDealerPassCount,
+      dealerId: json['dealerId'] as String?,
       notes: json['notes'] as String?,
       handPatternIds: (json['handPatternIds'] as List<dynamic>?)?.cast<String>() ?? [],
       winnerHandPatterns: (json['winnerHandPatterns'] as Map<String, dynamic>?)?.map(
         (k, v) => MapEntry(k, (v as List<dynamic>).cast<String>()),
+      ) ?? {},
+      winnerTaiMap: (json['winnerTaiMap'] as Map?)?.map(
+        (k, v) => MapEntry(k as String, (v as num).toInt()),
       ) ?? {},
       diceMode: _parseDiceMode(json['diceMode'] as int?),
       diceFactor: json['diceFactor'] as int? ?? 1,
@@ -173,9 +188,11 @@ class Round {
       'consecutiveWins': consecutiveWins,
       'jiangNumber': jiangNumber,
       'jiangStartDealerPassCount': jiangStartDealerPassCount,
+      'dealerId': dealerId,
       'notes': notes,
       'handPatternIds': handPatternIds,
       'winnerHandPatterns': winnerHandPatterns,
+      'winnerTaiMap': winnerTaiMap,
       'diceMode': diceMode.index,
       'diceFactor': diceFactor,
     };
