@@ -127,6 +127,19 @@ class GameProvider with ChangeNotifier {
     return null;
   }
 
+  /// 統計只用有明確對應的玩家檔案。舊牌局沒有 profileId 才用名稱。
+  String opponentKeyForPlayer(Player player) {
+    final id = player.userId;
+    if (id == null) return 'name:${player.name}';
+    if (_playerProfiles.any((profile) => profile.id == id)) {
+      return 'profile:$id';
+    }
+    for (final profile in _playerProfiles) {
+      if (profile.mergedProfileIds.contains(id)) return 'profile:${profile.id}';
+    }
+    return 'profile:$id';
+  }
+
   /// 當 AuthService 狀態變化時呼叫
   void onAuthChanged(AuthService authService) {
     final newAccountId = authService.uid;

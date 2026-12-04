@@ -92,9 +92,7 @@ class _PlayerStatsScreenState extends State<PlayerStatsScreen> {
             timeRange: _timeRange,
             customStart: _customRange?.start,
             customEnd: _customRange?.end,
-            // 對手依本帳號的玩家檔案識別（同名不同人分開、改名不拆開）
-            opponentKeyOf: (p) =>
-                provider.profileForPlayer(p)?.id ?? 'name:${p.name}',
+            opponentKeyOf: provider.opponentKeyForPlayer,
           );
 
           return SingleChildScrollView(
@@ -641,7 +639,9 @@ class _PlayerStatsScreenState extends State<PlayerStatsScreen> {
               child: Column(
                 children: [
                   Text(
-                    stats.avgTai.toStringAsFixed(1),
+                    stats.taiDistribution.isEmpty
+                        ? '—'
+                        : stats.avgTai.toStringAsFixed(1),
                     style: const TextStyle(
                       fontSize: 24,
                       fontWeight: FontWeight.bold,
@@ -660,7 +660,7 @@ class _PlayerStatsScreenState extends State<PlayerStatsScreen> {
               child: Column(
                 children: [
                   Text(
-                    '${stats.maxTai}',
+                    stats.taiDistribution.isEmpty ? '—' : '${stats.maxTai}',
                     style: const TextStyle(
                       fontSize: 24,
                       fontWeight: FontWeight.bold,
@@ -899,6 +899,7 @@ class _PlayerStatsScreenState extends State<PlayerStatsScreen> {
   ) {
     final best = stats.bestRound!;
     final dateFormat = DateFormat('yyyy/MM/dd');
+    final tai = best.tai ?? best.recordedTai;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -960,16 +961,16 @@ class _PlayerStatsScreenState extends State<PlayerStatsScreen> {
                       Column(
                         children: [
                           Text(
-                            '${best.tai}',
+                            tai?.toString() ?? '—',
                             style: const TextStyle(
                               fontSize: 24,
                               fontWeight: FontWeight.bold,
                               color: Colors.amber,
                             ),
                           ),
-                          const Text(
-                            '台數',
-                            style: TextStyle(fontSize: 12, color: Colors.grey),
+                          Text(
+                            best.recordedTai == null ? '台數' : '記錄台數',
+                            style: const TextStyle(fontSize: 12, color: Colors.grey),
                           ),
                         ],
                       ),

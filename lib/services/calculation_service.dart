@@ -314,7 +314,8 @@ class CalculationService {
   /// - 莊家以「該局當時」的莊家判斷（換位後也正確）。
   /// - 莊家台與連莊台只在莊家參與（莊家胡或莊家放槍；自摸時莊家必定參與）時加。
   /// - 一炮多響依 [winnerId] 取該贏家自己的台數（未指定時取第一位贏家）。
-  static int effectiveTaiFromRound(
+  /// - 舊的一炮多響若缺少台數快照，實得金額也無法保證使用了目前的底台，回傳 null。
+  static int? effectiveTaiFromRound(
     Game game,
     Round round, {
     String? winnerId,
@@ -326,26 +327,17 @@ class CalculationService {
     bool dealerInvolved;
     switch (round.type) {
       case RoundType.win:
-        dealerInvolved = dealerId != null &&
+        dealerInvolved =
+            dealerId != null &&
             (round.winnerId == dealerId || round.loserId == dealerId);
         break;
       case RoundType.multiWin:
-        final wid = winnerId ??
-            (round.winnerIds.isNotEmpty ? round.winnerIds.first : null);
-        dealerInvolved = dealerId != null &&
-            (wid == dealerId || round.loserId == dealerId);
-        if (wid != null && round.winnerTaiMap.containsKey(wid)) {
-          tai = round.winnerTaiMap[wid]!;
-        } else if (wid != null) {
-          // 舊資料沒有各贏家台數：由該贏家實得金額反推（底 + 有效台 × 每台）
-          final amount = round.scoreChanges[wid];
-          if (amount != null &&
-              settings.perTai > 0 &&
-              amount >= settings.baseScore &&
-              (amount - settings.baseScore) % settings.perTai == 0) {
-            return (amount - settings.baseScore) ~/ settings.perTai;
-          }
-        }
+        final wid = winnerId ?? round.winnerIds.firstOrNull;
+        final recordedTai = round.winnerTaiMap[wid];
+        if (recordedTai == null) return null;
+        tai = recordedTai;
+        dealerInvolved =
+            dealerId != null && (wid == dealerId || round.loserId == dealerId);
         break;
       case RoundType.selfDraw:
         // 自摸時莊家必定參與（莊家自摸或莊家付錢）
@@ -363,7 +355,9 @@ class CalculationService {
     if (dealerInvolved && settings.dealerTai) {
       tai += 1;
     }
-    if (dealerInvolved && settings.consecutiveTai && round.consecutiveWins > 0) {
+    if (dealerInvolved &&
+        settings.consecutiveTai &&
+        round.consecutiveWins > 0) {
       tai += round.consecutiveWins * 2;
     }
     return tai;

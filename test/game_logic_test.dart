@@ -6,6 +6,8 @@ import 'package:paika/models/round.dart';
 import 'package:paika/models/settings.dart';
 import 'package:paika/providers/game_provider.dart';
 import 'package:paika/services/calculation_service.dart';
+import 'package:paika/services/sound_service.dart';
+import 'package:paika/services/stats_service.dart';
 import 'package:paika/widgets/swap_position_dialog.dart';
 
 Player p(String id) => Player(id: id, name: id, emoji: '🀄', userId: 'u$id');
@@ -240,13 +242,64 @@ void main() {
       );
       final game = provider.currentGame!;
       final r = game.rounds.last;
-      expect(CalculationService.effectiveTaiFromRound(game, r, winnerId: 'B'), 3);
-      expect(CalculationService.effectiveTaiFromRound(game, r, winnerId: 'C'), 7);
+      expect(
+        CalculationService.effectiveTaiFromRound(game, r, winnerId: 'B'),
+        3,
+      );
+      expect(
+        CalculationService.effectiveTaiFromRound(game, r, winnerId: 'C'),
+        7,
+      );
 
-      // 舊資料沒有 winnerTaiMap：由金額反推
-      final legacy = Round.fromJson(r.toJson()..remove('winnerTaiMap'));
-      final legacyGame = game.copyWith(rounds: [legacy]);
-      expect(CalculationService.effectiveTaiFromRound(legacyGame, legacy, winnerId: 'C'), 7);
+      expect(
+        SoundService.selectEffect(game: game, round: r),
+        SoundEffects.highTai,
+      );
+    });
+
+    test('舊的一炮多響保留已記錄的台數，底台被覆蓋時不以得分反推', () async {
+      final provider = await newProvider(
+        settings: const GameSettings(baseScore: 100, maxTai: 50),
+      );
+      await provider.recordMultiWin(
+        winnerIds: ['B', 'C'],
+        loserId: 'D',
+        taiMap: {'B': 1, 'C': 3},
+        flowerMap: {},
+      );
+      final originalGame = provider.currentGame!;
+      final legacy = Round.fromJson(
+        originalGame.rounds.single.toJson()..remove('winnerTaiMap'),
+      );
+      // 舊版本更新帳號規則時，會把已記過分的牌局底台覆蓋成預設的 50/20。
+      final game = originalGame.copyWith(
+        settings: const GameSettings(),
+        rounds: [legacy],
+      );
+
+      expect(legacy.scoreChanges, {'A': 0, 'B': 150, 'C': 250, 'D': -400});
+      expect(legacy.recordedMultiWinTai('B'), 1);
+      expect(legacy.recordedMultiWinTai('C'), isNull);
+      for (final id in ['B', 'C']) {
+        expect(
+          CalculationService.effectiveTaiFromRound(game, legacy, winnerId: id),
+          isNull,
+        );
+        final stats = StatsService.getPlayerStats(
+          ['u$id'],
+          [game],
+          timeRange: TimeRange.custom,
+        );
+        expect(stats.wins, 1);
+        expect(stats.bestRound!.amount, legacy.scoreChanges[id]);
+        expect(stats.bestRound!.tai, isNull);
+        expect(stats.bestRound!.recordedTai, legacy.recordedMultiWinTai(id));
+        expect(stats.taiDistribution, isEmpty);
+      }
+      expect(
+        SoundService.selectEffect(game: game, round: legacy),
+        SoundEffects.multiWin,
+      );
     });
   });
 }

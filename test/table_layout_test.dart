@@ -1,48 +1,168 @@
-import 'dart:ui';
-
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:paika/utils/table_layout.dart';
+import 'package:paika/models/player.dart';
+import 'package:paika/providers/game_provider.dart';
+import 'package:paika/screens/game_play_screen.dart';
+import 'package:paika/widgets/multi_win_dialog.dart';
+import 'package:provider/provider.dart';
+
+Future<GameProvider> showGame(
+  WidgetTester tester, {
+  Size size = const Size(800, 600),
+  EdgeInsets padding = EdgeInsets.zero,
+  double textScale = 1,
+}) async {
+  await tester.binding.setSurfaceSize(size);
+  addTearDown(() => tester.binding.setSurfaceSize(null));
+  final provider = GameProvider();
+  addTearDown(provider.dispose);
+  await provider.createGame(
+    players: [
+      'Alice',
+      'Bob',
+      'Charlie',
+      'Diana',
+    ].map((name) => Player(id: name, name: name, emoji: '🀄')).toList(),
+  );
+  await tester.pumpWidget(
+    ChangeNotifierProvider.value(
+      value: provider,
+      child: MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            padding: padding,
+            viewPadding: padding,
+            textScaler: TextScaler.linear(textScale),
+          ),
+          child: child!,
+        ),
+        home: const GamePlayScreen(),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return provider;
+}
+
+Finder centerControl(String label) =>
+    find.ancestor(of: find.text(label), matching: find.byType(Container)).first;
 
 void main() {
-  // 牌局畫面可用區域（扣掉 AppBar）與底部安全區
-  final cases = <String, (Size, double)>{
-    '手機直向 375×700': (const Size(375, 700), 34),
-    '小手機直向 320×500': (const Size(320, 500), 0),
-    '平板直向 768×968': (const Size(768, 968), 20),
-    '手機橫向 812×319': (const Size(812, 319), 21),
-    '平板橫向 1024×700': (const Size(1024, 700), 20),
-  };
+  const cases = [
+    (Size(375, 756), EdgeInsets.only(bottom: 34), 1.0),
+    (Size(320, 556), EdgeInsets.zero, 1.0),
+    (Size(768, 1024), EdgeInsets.only(bottom: 20), 1.0),
+    (Size(812, 375), EdgeInsets.only(left: 24, right: 24, bottom: 21), 1.0),
+    (Size(1024, 756), EdgeInsets.only(bottom: 20), 1.0),
+    (Size(500, 400), EdgeInsets.zero, 1.0),
+    (Size(812, 375), EdgeInsets.only(bottom: 21), 2.0),
+    (Size(414, 600), EdgeInsets.zero, 2.0),
+  ];
 
-  cases.forEach((name, c) {
-    final (size, inset) = c;
-    test('$name：卡片不超出畫面、彼此不重疊、不蓋住中央按鈕', () {
-      final layout = TableLayout.compute(size, bottomInset: inset);
-      final rects = layout.seatRects;
-      const eps = 0.5;
+  for (final (size, safeInset, textScale) in cases) {
+    testWidgets('座位和按鈕不重疊：$size，文字倍率 $textScale', (tester) async {
+      await showGame(
+        tester,
+        size: size,
+        padding: safeInset,
+        textScale: textScale,
+      );
+      final cards = tester
+          .widgetList<Card>(find.byType(Card))
+          .map((card) => tester.getRect(find.byWidget(card)))
+          .toList();
+      final controls = [
+        '流局',
+        '一炮多響',
+        '數位骰子',
+      ].map((label) => tester.getRect(centerControl(label)));
+      final bounds = Rect.fromLTRB(
+        safeInset.left,
+        tester.getBottomLeft(find.byType(AppBar)).dy,
+        size.width - safeInset.right,
+        size.height - safeInset.bottom,
+      ).inflate(0.5);
 
-      for (final r in rects) {
-        expect(r.left, greaterThanOrEqualTo(TableLayout.minMargin - eps));
-        expect(r.top, greaterThanOrEqualTo(TableLayout.minMargin - eps));
-        expect(r.right, lessThanOrEqualTo(size.width - TableLayout.minMargin + eps));
-        expect(r.bottom,
-            lessThanOrEqualTo(size.height - TableLayout.minMargin - inset + eps));
-        expect(r.overlaps(layout.centerButtonsRect), isFalse,
-            reason: 'seat $r vs center ${layout.centerButtonsRect}');
-      }
-      for (var i = 0; i < 4; i++) {
-        for (var j = i + 1; j < 4; j++) {
-          expect(rects[i].overlaps(rects[j]), isFalse,
-              reason: 'seat $i ${rects[i]} vs seat $j ${rects[j]}');
+      expect(cards, hasLength(4));
+      final elements = [...cards, ...controls];
+      for (var i = 0; i < elements.length; i++) {
+        final rect = elements[i];
+        expect(
+          bounds.contains(rect.topLeft),
+          isTrue,
+          reason: '$rect vs $bounds',
+        );
+        expect(
+          bounds.contains(rect.bottomRight),
+          isTrue,
+          reason: '$rect vs $bounds',
+        );
+        for (final other in elements.skip(i + 1)) {
+          expect(
+            rect.overlaps(other),
+            isFalse,
+            reason: '$rect overlaps $other',
+          );
         }
       }
+      final tableCenterY = bounds.center.dy;
+      expect(cards[0].center.dy, closeTo(tableCenterY, 0.5));
+      expect(cards[2].center.dy, closeTo(tableCenterY, 0.5));
+      expect(
+        cards[3].top - tableCenterY,
+        closeTo(tableCenterY - cards[1].bottom, 0.5),
+      );
     });
+  }
+
+  testWidgets('橫向加大文字時仍能點擊一炮多響', (tester) async {
+    await showGame(tester, size: const Size(812, 375), textScale: 2);
+    await tester.tap(centerControl('一炮多響'));
+    await tester.pumpAndSettle();
+    expect(find.byType(MultiWinDialog), findsOneWidget);
   });
 
-  test('左右卡片垂直置中、上下卡片與中心等距', () {
-    final layout = TableLayout.compute(const Size(375, 700), bottomInset: 0);
-    final rects = layout.seatRects;
-    expect(rects[0].center.dy, closeTo(350, 0.5));
-    expect(rects[2].center.dy, closeTo(350, 0.5));
-    expect(350 - rects[1].bottom, closeTo(rects[3].top - 350, 0.5));
-  });
+  for (final startJiang in [false, true]) {
+    for (final recalculate in [false, true]) {
+      testWidgets('指定莊家預覽與牌桌一致（已開將 $startJiang、重算 $recalculate）', (
+        tester,
+      ) async {
+        final provider = await showGame(tester);
+        if (startJiang) {
+          await provider.recordDraw();
+          await tester.pumpAndSettle();
+        }
+
+        await tester.tap(find.byType(PopupMenuButton<String>));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('指定莊家'));
+        await tester.pumpAndSettle();
+        final bob = find.ancestor(
+          of: find.text('Bob').last,
+          matching: find.byType(ChoiceChip),
+        );
+        await tester.tap(bob);
+        if (recalculate) {
+          await tester.tap(find.widgetWithText(SwitchListTile, '重新計算圈風'));
+        }
+        await tester.pumpAndSettle();
+        final wind = startJiang && !recalculate ? '南' : '東';
+        expect(
+          find.descendant(of: bob, matching: find.text(' ($wind)')),
+          findsOneWidget,
+        );
+
+        await tester.tap(find.text('確認'));
+        await tester.pumpAndSettle();
+        final bobCard = find.ancestor(
+          of: find.text('Bob'),
+          matching: find.byType(Card),
+        );
+        expect(
+          find.descendant(of: bobCard, matching: find.text(wind)),
+          findsOneWidget,
+        );
+      });
+    }
+  }
 }

@@ -1,9 +1,25 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:paika/models/game.dart';
 import 'package:paika/models/player.dart';
+import 'package:paika/models/player_profile.dart';
 import 'package:paika/models/round.dart';
 import 'package:paika/models/settings.dart';
+import 'package:paika/providers/game_provider.dart';
+import 'package:paika/screens/player_stats_screen.dart';
+import 'package:paika/services/auth_service.dart';
 import 'package:paika/services/stats_service.dart';
+import 'package:paika/services/storage_service.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class TestAuth implements AuthService {
+  @override
+  String get uid => 'stats-account';
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 Player p(String id, {String? name}) =>
     Player(id: id, name: name ?? id, emoji: '🀄', userId: 'u$id');
@@ -72,6 +88,93 @@ void main() {
     );
     final stats = StatsService.getPlayerStats(['uA'], [game]);
     expect(stats.opponents.where((o) => o.name == '小明').length, 2);
+  });
+
+  testWidgets('統計頁區分同名的跨帳號對手，並保留明確合併的統計', (tester) async {
+    final auth = TestAuth();
+    final provider = GameProvider();
+    addTearDown(provider.dispose);
+    final now = DateTime.now();
+    final older = DateTime(now.year, now.month);
+    final recent = older.add(const Duration(microseconds: 1));
+    final self = PlayerProfile(
+      id: 'uA',
+      accountId: auth.uid,
+      name: 'A',
+      emoji: '🀄',
+      isSelf: true,
+      createdAt: now,
+      lastPlayedAt: now,
+    );
+    final local = PlayerProfile(
+      id: 'uB',
+      accountId: auth.uid,
+      name: '小明',
+      emoji: '🀄',
+      mergedProfileIds: const ['old-uB'],
+      createdAt: now,
+      lastPlayedAt: now,
+    );
+
+    await tester.runAsync(() async {
+      SharedPreferences.setMockInitialValues({});
+      await StorageService.savePlayerProfile(self, accountId: auth.uid);
+      await StorageService.savePlayerProfile(local, accountId: auth.uid);
+      await StorageService.saveGame(
+        Game(
+          id: 'shared-game',
+          accountId: auth.uid,
+          createdAt: recent,
+          settings: const GameSettings(),
+          players: [
+            p('A'),
+            p('B', name: '小明'),
+            p('C', name: '小明'),
+            p('D'),
+          ],
+          status: GameStatus.finished,
+          rounds: [
+            round(RoundType.win, winner: 'A', loser: 'B'),
+            round(RoundType.win, winner: 'C', loser: 'A'),
+          ],
+        ),
+      );
+      await StorageService.saveGame(
+        Game(
+          id: 'old-game',
+          accountId: auth.uid,
+          createdAt: older,
+          settings: const GameSettings(),
+          players: [
+            p('A'),
+            p('B', name: '別名').copyWith(userId: 'old-uB'),
+            p('D'),
+            p('E'),
+          ],
+          status: GameStatus.finished,
+          rounds: [round(RoundType.win, winner: 'A', loser: 'B')],
+        ),
+      );
+      provider.onAuthChanged(auth);
+      while (provider.isLoading) {
+        await Future<void>.delayed(Duration.zero);
+      }
+    });
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: provider,
+        child: MaterialApp(home: PlayerStatsScreen(profile: self)),
+      ),
+    );
+    final opponents = tester.widgetList<ListTile>(
+      find.widgetWithText(ListTile, '小明'),
+    );
+    expect(opponents, hasLength(2));
+    expect(
+      opponents.map((tile) => (tile.trailing! as Text).data),
+      unorderedEquals(['2胡\n0放', '0胡\n1放']),
+    );
   });
 
   test('同分時名次相同', () {

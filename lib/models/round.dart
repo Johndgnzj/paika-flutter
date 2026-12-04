@@ -84,6 +84,13 @@ class Round {
   /// 計算實際台數（包含花牌）
   int get totalTai => tai + flowers;
 
+  /// 舊的一炮多響只保存第一位贏家的原始台數。
+  int? recordedMultiWinTai(String? winnerId) {
+    if (type != RoundType.multiWin || winnerId == null) return null;
+    return winnerTaiMap[winnerId] ??
+        (winnerIds.firstOrNull == winnerId ? totalTai : null);
+  }
+
   /// ★ 衍生計算：風圈 (0=東 1=南 2=西 3=北)
   int get windCircle {
     final relativeCount = dealerPassCount - jiangStartDealerPassCount;

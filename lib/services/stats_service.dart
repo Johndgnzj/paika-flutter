@@ -36,7 +36,8 @@ class BestRoundRecord {
   final DateTime gameDate;
   final String roundId;
   final int roundIndex; // 該局在牌局中的序號（從1開始）
-  final int tai; // 台數
+  final int? tai; // 有效台數（缺少該局台數快照時為 null）
+  final int? recordedTai; // 舊的一炮多響中第一位贏家的原始台數
   final int amount; // 贏得金額
 
   BestRoundRecord({
@@ -46,6 +47,7 @@ class BestRoundRecord {
     required this.roundId,
     required this.roundIndex,
     required this.tai,
+    this.recordedTai,
     required this.amount,
   });
 }
@@ -309,33 +311,23 @@ class StatsService {
             gameDate: game.createdAt,
             roundId: round.id,
             roundIndex: i + 1,
-            tai: effTai, // 使用有效台數
+            tai: effTai,
+            recordedTai: effTai == null
+                ? round.recordedMultiWinTai(playerId)
+                : null,
             amount: roundScore,
           );
         }
 
-        // 胡牌（放槍胡，不包含自摸）
-        if (round.type == RoundType.win && round.winnerId == playerId) {
-          wins++;
-          totalTai += effTai;
-          taiCount++;
-          if (effTai > maxTai) maxTai = effTai;
-          taiDistribution[effTai] = (taiDistribution[effTai] ?? 0) + 1;
-        }
-
-        // 自摸
-        if (round.type == RoundType.selfDraw && round.winnerId == playerId) {
-          selfDraws++;
-          totalTai += effTai;
-          taiCount++;
-          if (effTai > maxTai) maxTai = effTai;
-          taiDistribution[effTai] = (taiDistribution[effTai] ?? 0) + 1;
-        }
-
-        // 一炮多響中胡牌
-        if (round.type == RoundType.multiWin &&
-            round.winnerIds.contains(playerId)) {
-          wins++;
+        final wonByDiscard =
+            (round.type == RoundType.win && round.winnerId == playerId) ||
+            (round.type == RoundType.multiWin &&
+                round.winnerIds.contains(playerId));
+        final wonBySelfDraw =
+            round.type == RoundType.selfDraw && round.winnerId == playerId;
+        if (wonByDiscard) wins++;
+        if (wonBySelfDraw) selfDraws++;
+        if ((wonByDiscard || wonBySelfDraw) && effTai != null) {
           totalTai += effTai;
           taiCount++;
           if (effTai > maxTai) maxTai = effTai;

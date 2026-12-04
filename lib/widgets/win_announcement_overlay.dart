@@ -135,10 +135,15 @@ class _WinAnnouncementOverlayState extends State<WinAnnouncementOverlay>
     }).toList();
   }
 
-  /// 某位贏家的有效台數（用 CalculationService 計算，與分數無關）
-  int _effTaiForWinner(String winnerId) {
-    return CalculationService.effectiveTaiFromRound(
-        widget.game, widget.round, winnerId: winnerId);
+  String _multiWinTaiLabel(String winnerId) {
+    final effectiveTai = CalculationService.effectiveTaiFromRound(
+      widget.game,
+      widget.round,
+      winnerId: winnerId,
+    );
+    if (effectiveTai != null) return '$effectiveTai台';
+    final recordedTai = widget.round.recordedMultiWinTai(winnerId);
+    return recordedTai == null ? '台數未記錄' : '記錄 $recordedTai台';
   }
 
   /// 骰規標籤（未使用時回 null）
@@ -174,7 +179,7 @@ class _WinAnnouncementOverlayState extends State<WinAnnouncementOverlay>
     final winnerIsDealer =
         widget.game.dealerIdOfRound(round) == round.winnerId;
     int? dealerPayTai;
-    int normalTai = effTai;
+    int? normalTai = effTai;
     if (_isSelfDraw && !winnerIsDealer) {
       int base = round.tai + round.flowers;
       if (settings.selfDrawAddTai) base += 1;
@@ -232,7 +237,7 @@ class _WinAnnouncementOverlayState extends State<WinAnnouncementOverlay>
                     spacing: 16,
                     runSpacing: 8,
                     children: _multiWinners.map((w) {
-                      final tai = _effTaiForWinner(w.id);
+                      final taiLabel = _multiWinTaiLabel(w.id);
                       final score = widget.round.scoreChanges[w.id] ?? 0;
                       return Column(
                         mainAxisSize: MainAxisSize.min,
@@ -247,7 +252,7 @@ class _WinAnnouncementOverlayState extends State<WinAnnouncementOverlay>
                                 decoration: TextDecoration.none,
                               )),
                           const SizedBox(height: 4),
-                          _chip('+$score  $tai台', Colors.amberAccent),
+                          _chip('+$score  $taiLabel', Colors.amberAccent),
                         ],
                       );
                     }).toList(),
@@ -298,12 +303,13 @@ class _WinAnnouncementOverlayState extends State<WinAnnouncementOverlay>
                       children: [
                         _chip(_typeLabel(),
                             _isSelfDraw ? Colors.greenAccent : Colors.amberAccent),
-                        _chip('$normalTai 台', Colors.white70),
+                        if (normalTai != null)
+                          _chip('$normalTai 台', Colors.white70),
                         if (_diceLabel() != null)
                           _chip(_diceLabel()!, Colors.purpleAccent),
                         if (dealerPayTai != null && dealerPayTai != normalTai)
                           _chip('莊家 $dealerPayTai 台', Colors.amber),
-                        if (dealerPayTai == null && effTai != round.totalTai)
+                        if (dealerPayTai == null && effTai != null && effTai != round.totalTai)
                           _chip('底 ${round.totalTai}', Colors.white24),
                       ],
                     ),

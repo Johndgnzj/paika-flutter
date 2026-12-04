@@ -34,10 +34,17 @@ class SoundService {
         final winners = round.type == RoundType.multiWin
             ? round.winnerIds
             : <String?>[round.winnerId];
-        final eff = winners
-            .map((w) => CalculationService.effectiveTaiFromRound(game, round, winnerId: w))
-            .fold<int>(0, (a, b) => a > b ? a : b);
-        if (eff >= 6) return SoundEffects.highTai;
+        final highTai = winners.any((winnerId) {
+          final tai =
+              CalculationService.effectiveTaiFromRound(
+                game,
+                round,
+                winnerId: winnerId,
+              ) ??
+              round.recordedMultiWinTai(winnerId);
+          return tai != null && tai >= 6;
+        });
+        if (highTai) return SoundEffects.highTai;
 
         // 規則2：莊家連一以上且莊家是本局贏家（以該局當時的莊家判斷）
         if (round.consecutiveWins >= 1) {

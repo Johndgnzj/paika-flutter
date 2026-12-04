@@ -520,87 +520,97 @@ class _GamePlayScreenState extends State<GamePlayScreen> {
 
   Widget _buildMahjongTable(Game game) {
     final scores = game.currentScores;
-    
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final layout = TableLayout.compute(
-          Size(constraints.maxWidth, constraints.maxHeight),
-          bottomInset: MediaQuery.of(context).viewPadding.bottom,
-        );
-        return Stack(
-          children: [
-            // 麻將桌背景
-            Center(
-              child: Container(
-                width: constraints.maxWidth * 0.9,
-                height: constraints.maxHeight * 0.7,
-                decoration: BoxDecoration(
-                  color: AppConstants.tableGreen.withValues(alpha: 0.2),
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(
-                    color: AppConstants.tableGreen,
-                    width: 4,
+    return SafeArea(
+      top: false,
+      maintainBottomViewPadding: true,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final width = constraints.maxWidth;
+          final landscape = width > constraints.maxHeight;
+          return Stack(
+            children: [
+              // 麻將桌背景
+              Center(
+                child: Container(
+                  width: constraints.maxWidth * 0.9,
+                  height: constraints.maxHeight * 0.7,
+                  decoration: BoxDecoration(
+                    color: AppConstants.tableGreen.withValues(alpha: 0.2),
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(
+                      color: AppConstants.tableGreen,
+                      width: 4,
+                    ),
                   ),
                 ),
               ),
-            ),
 
-            // 中央快速功能按鈕（直向排成一欄；橫向排成一列，讓出上下卡片的空間）
-            Center(
-              child: Builder(
-                builder: (context) {
-                  final centerScale = layout.centerScale;
-                  final buttons = [
-                    _buildCenterButton(
-                      icon: Icons.nature,
-                      label: '流局',
-                      onTap: _showDrawDialog,
-                      scale: centerScale,
+              CustomMultiChildLayout(
+                delegate: TableLayout(),
+                children: [
+                  LayoutId(
+                    id: TableSlot.controls,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: _buildCenterControls(width, landscape),
                     ),
-                    _buildCenterButton(
-                      icon: Icons.whatshot,
-                      label: '一炮多響',
-                      onTap: _showMultiWinDialog,
-                      scale: centerScale,
-                    ),
-                    _buildCenterButton(
-                      icon: Icons.casino,
-                      label: '數位骰子',
-                      onTap: _showDiceDialog,
-                      scale: centerScale,
-                    ),
-                  ];
-                  final spaced = <Widget>[
-                    for (var i = 0; i < buttons.length; i++) ...[
-                      if (i > 0)
-                        SizedBox(
-                          width: layout.isLandscape ? 8 * centerScale : 0,
-                          height: layout.isLandscape ? 0 : 8 * centerScale,
-                        ),
-                      buttons[i],
-                    ],
-                  ];
-                  return layout.isLandscape
-                      ? Row(mainAxisSize: MainAxisSize.min, children: spaced)
-                      : Column(mainAxisSize: MainAxisSize.min, children: spaced);
-                },
+                  ),
+                  ..._buildPlayerPositions(
+                    game,
+                    scores,
+                    TableLayout.cardWidthFor(width),
+                  ),
+                ],
               ),
-            ),
+            ],
+          );
+        },
+      ),
+    );
+  }
 
-            // 四個玩家位置
-            ..._buildPlayerPositions(game, scores, layout),
-          ],
-        );
-      },
+  Widget _buildCenterControls(double width, bool landscape) {
+    final scale = TableLayout.centerScaleFor(width);
+    final buttons = [
+      _buildCenterButton(
+        icon: Icons.nature,
+        label: '流局',
+        onTap: _showDrawDialog,
+        scale: scale,
+      ),
+      _buildCenterButton(
+        icon: Icons.whatshot,
+        label: '一炮多響',
+        onTap: _showMultiWinDialog,
+        scale: scale,
+      ),
+      _buildCenterButton(
+        icon: Icons.casino,
+        label: '數位骰子',
+        onTap: _showDiceDialog,
+        scale: scale,
+      ),
+    ];
+    return Flex(
+      direction: landscape ? Axis.horizontal : Axis.vertical,
+      mainAxisSize: MainAxisSize.min,
+      spacing: TableLayout.gap * scale,
+      children: buttons,
     );
   }
 
   List<Widget> _buildPlayerPositions(
     Game game,
     Map<String, int> scores,
-    TableLayout layout,
+    double cardWidth,
   ) {
     final players = game.players;
+    const seats = [
+      TableSlot.right,
+      TableSlot.top,
+      TableSlot.left,
+      TableSlot.bottom,
+    ];
 
     return List.generate(4, (index) {
       final player = players[index];
@@ -608,21 +618,19 @@ class _GamePlayScreenState extends State<GamePlayScreen> {
       final isDealer = game.dealerSeat == index;
       // 風位標籤：相對於本將起莊座位（整個將都不變），與換位／指定莊家畫面共用規則
       final windPos = game.seatWindIndex(index);
-      final seat = layout.seats[index];
-
-      return Positioned(
-        left: seat.left,
-        top: seat.top,
-        bottom: seat.bottom,
-        child: _buildPlayerCard(
-          player: player,
-          score: score,
-          windIndex: windPos,
-          isDealer: isDealer,
-          consecutiveWins: isDealer ? game.consecutiveWins : 0,
-          onTap: () => _showPlayerActionDialog(player),
-          cardWidth: layout.cardWidth,
-          scaleFactor: layout.scaleFactor,
+      return LayoutId(
+        id: seats[index],
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: _buildPlayerCard(
+            player: player,
+            score: score,
+            windIndex: windPos,
+            isDealer: isDealer,
+            consecutiveWins: isDealer ? game.consecutiveWins : 0,
+            onTap: () => _showPlayerActionDialog(player),
+            cardWidth: cardWidth,
+          ),
         ),
       );
     });
@@ -635,18 +643,19 @@ class _GamePlayScreenState extends State<GamePlayScreen> {
     required bool isDealer,
     required int consecutiveWins,
     required VoidCallback onTap,
-    double cardWidth = 150.0,
-    double scaleFactor = 1.0,
+    required double cardWidth,
   }) {
-    final s = scaleFactor;
-    // 手機上文字需要更大，加入補償係數（與 TableLayout 的高度估算一致）
-    final textScale = TableLayout.textScaleFor(scaleFactor);
-    
+    final s = cardWidth / TableLayout.maxCardWidth;
+    final textScale = TableLayout.textScaleFor(s);
+
     return TapScaleWrapper(
       onTap: onTap,
       child: Card(
         elevation: 4,
-        color: isDealer ? AppConstants.dealerColor.withValues(alpha: 0.12) : null,
+        margin: const EdgeInsets.all(TableLayout.cardMargin),
+        color: isDealer
+            ? AppConstants.dealerColor.withValues(alpha: 0.12)
+            : null,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16 * s),
           side: isDealer
@@ -660,47 +669,47 @@ class _GamePlayScreenState extends State<GamePlayScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               // 風位 + 莊家標示
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    AppConstants.windNames[windIndex],
-                    style: TextStyle(
-                      fontSize: 18 * s * textScale,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.blue,
-                    ),
-                  ),
-                  if (isDealer) ...[
-                    SizedBox(width: 4 * s),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
                     Text(
-                      '莊',
+                      AppConstants.windNames[windIndex],
                       style: TextStyle(
-                        fontSize: 16 * s * textScale,
+                        fontSize: 18 * s * textScale,
                         fontWeight: FontWeight.bold,
-                        color: AppConstants.dealerColor,
+                        color: Colors.blue,
                       ),
                     ),
-                    if (consecutiveWins > 0)
+                    if (isDealer) ...[
+                      SizedBox(width: 4 * s),
                       Text(
-                        ' 連$consecutiveWins',
+                        '莊',
                         style: TextStyle(
                           fontSize: 16 * s * textScale,
                           fontWeight: FontWeight.bold,
                           color: AppConstants.dealerColor,
                         ),
                       ),
+                      if (consecutiveWins > 0)
+                        Text(
+                          ' 連$consecutiveWins',
+                          style: TextStyle(
+                            fontSize: 16 * s * textScale,
+                            fontWeight: FontWeight.bold,
+                            color: AppConstants.dealerColor,
+                          ),
+                        ),
+                    ],
                   ],
-                ],
+                ),
               ),
 
               SizedBox(height: 8 * s),
 
               // 頭像（有上傳照片則顯示照片，否則顯示 emoji）
-              PlayerGameAvatar(
-                player: player,
-                size: 46 * s * textScale,
-              ),
+              PlayerGameAvatar(player: player, size: 46 * s * textScale),
 
               SizedBox(height: 4 * s),
 
@@ -726,8 +735,8 @@ class _GamePlayScreenState extends State<GamePlayScreen> {
                   color: score > 0
                       ? AppConstants.winColor
                       : score < 0
-                          ? AppConstants.loseColor
-                          : null,
+                      ? AppConstants.loseColor
+                      : null,
                 ),
               ),
             ],
@@ -1658,12 +1667,12 @@ class _SetDealerDialogState extends State<_SetDealerDialog> {
 
   @override
   Widget build(BuildContext context) {
-    // 計算每個玩家在選定莊家時的風位預覽
-    // 勾選「重新計算圈風」時新莊家成為東家；否則風位維持牌桌目前的標示（不因換莊而變）
     String windLabel(int playerIndex) {
-      final windPos = _recalculateWind
-          ? (playerIndex - _selectedDealer + 4) % 4
-          : widget.game.seatWindIndex(playerIndex);
+      final windPos = widget.game.seatWindIndex(
+        playerIndex,
+        nextDealerSeat: _selectedDealer,
+        recalculateWind: _recalculateWind,
+      );
       return AppConstants.windNames[windPos];
     }
 

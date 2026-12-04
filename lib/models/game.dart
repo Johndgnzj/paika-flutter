@@ -91,13 +91,19 @@ class Game {
   /// 獲取莊家
   Player get dealer => players[dealerSeat];
 
-  /// 風位（東南西北）起算的座位：本將的起莊座位。
-  /// 尚未建立任何將（第一局前）時，由目前莊家與局數反推，讓莊家位置與「東風X局」一致。
-  int get windStartSeat =>
-      currentJiang?.startDealerSeat ?? (dealerSeat - juInCircle + 4) % 4;
-
   /// 指定座位的風位索引（0=東 1=南 2=西 3=北）。牌桌、換位、指定莊家等畫面共用此規則。
-  int seatWindIndex(int seat) => (seat - windStartSeat + 4) % 4;
+  /// 指定 [nextDealerSeat] 時，預覽確認換莊後的風位。
+  int seatWindIndex(
+    int seat, {
+    int? nextDealerSeat,
+    bool recalculateWind = false,
+  }) {
+    final nextDealer = nextDealerSeat ?? dealerSeat;
+    final startSeat = recalculateWind
+        ? nextDealer
+        : currentJiang?.startDealerSeat ?? (nextDealer - juInCircle + 4) % 4;
+    return (seat - startSeat + 4) % 4;
+  }
 
   /// 第 [roundIndex] 局開始時的座位排列：從目前座位反向還原之後發生的換位。
   List<Player> playersAtRound(int roundIndex) {
