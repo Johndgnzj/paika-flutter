@@ -10,7 +10,11 @@ class WinRatePieChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final involved = stats.wins + stats.selfDraws + stats.losses + stats.falseWins;
+    final involved = stats.wins +
+        stats.selfDraws +
+        stats.losses +
+        stats.selfDrawnOn +
+        stats.falseWins;
     final totalRounds = stats.totalRounds;
     if (totalRounds == 0) {
       return const Center(
@@ -38,8 +42,9 @@ class WinRatePieChart extends StatelessWidget {
     addSection('胡牌', stats.wins, Colors.green);
     addSection('自摸', stats.selfDraws, Colors.blue);
     addSection('放槍', stats.losses, Colors.red);
+    addSection('被自摸', stats.selfDrawnOn, Colors.purple);
     addSection('詐胡', stats.falseWins, Colors.orange);
-    // 與自己無關：流局，以及本人非贏家/放槍者的旁觀局
+    // 與自己無關：流局、別人詐胡，以及本人非贏家/放槍者的旁觀局
     addSection('與自己無關', totalRounds - involved, Colors.grey);
 
     return Column(

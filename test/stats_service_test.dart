@@ -221,6 +221,27 @@ void main() {
     );
   });
 
+  test('別人自摸時計為被自摸，不算與自己無關', () {
+    final game = Game(
+      id: 'g1',
+      createdAt: DateTime.now(),
+      settings: const GameSettings(),
+      players: [p('A'), p('B'), p('C'), p('D')],
+      status: GameStatus.finished,
+      rounds: [
+        round(RoundType.selfDraw, winner: 'B'),
+        round(RoundType.selfDraw, winner: 'A'),
+        round(RoundType.draw),
+      ],
+    );
+    final statsA = StatsService.getPlayerStats(['uA'], [game]);
+    expect(statsA.selfDraws, 1);
+    expect(statsA.selfDrawnOn, 1);
+    final statsC = StatsService.getPlayerStats(['uC'], [game]);
+    expect(statsC.selfDraws, 0);
+    expect(statsC.selfDrawnOn, 2);
+  });
+
   test('同分時名次相同', () {
     final game = Game(
       id: 'g1',

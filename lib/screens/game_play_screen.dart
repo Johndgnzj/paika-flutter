@@ -24,6 +24,9 @@ import '../widgets/settlement_dialog.dart';
 import 'game_detail_screen.dart';
 import '../widgets/win_announcement_overlay.dart';
 
+/// 螢幕寬度小於此值時，AppBar 只保留語音與選單按鈕，其餘收進選單
+const double _compactAppBarWidth = 400;
+
 class GamePlayScreen extends StatefulWidget {
   const GamePlayScreen({super.key});
 
@@ -152,6 +155,9 @@ class _GamePlayScreenState extends State<GamePlayScreen> {
   }
   @override
   Widget build(BuildContext context) {
+    // 窄螢幕把音效與自動更新模式收進選單，讓標題（圈風局數、連莊）完整顯示
+    final compactAppBar =
+        MediaQuery.sizeOf(context).width < _compactAppBarWidth;
     return Stack(
       children: [
         Scaffold(
@@ -160,14 +166,18 @@ class _GamePlayScreenState extends State<GamePlayScreen> {
               builder: (context, provider, _) {
                 final game = provider.currentGame;
                 if (game == null) return const Text('遊戲');
-                
-                return Text(
-                  '${game.currentWindDisplay}${game.consecutiveWins > 0 ? " 連 ${game.consecutiveWins}" : ""}',
+
+                return FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    '${game.currentWindDisplay}${game.consecutiveWins > 0 ? " 連 ${game.consecutiveWins}" : ""}',
+                  ),
                 );
               },
             ),
             actions: [
               // 音效快速開關
+              if (!compactAppBar)
               Consumer<GameProvider>(
                 builder: (context, provider, _) {
                   final enabled = provider.accountSettings.soundEnabled;
@@ -186,6 +196,7 @@ class _GamePlayScreenState extends State<GamePlayScreen> {
                 onPressed: _toggleVoiceScoring,
                 tooltip: '語音記分',
               ),
+              if (!compactAppBar)
               Consumer<GameProvider>(
                 builder: (context, provider, _) {
                   final game = provider.currentGame;
@@ -199,7 +210,17 @@ class _GamePlayScreenState extends State<GamePlayScreen> {
               ),
           PopupMenuButton<String>(
             onSelected: (value) {
+              final provider = context.read<GameProvider>();
               switch (value) {
+                case 'sound':
+                  provider.setSoundEnabled(
+                    !provider.accountSettings.soundEnabled,
+                  );
+                  break;
+                case 'monitor':
+                  final game = provider.currentGame;
+                  if (game != null) _enterMonitorMode(game);
+                  break;
                 case 'detail':
                   _showGameDetail();
                   break;
@@ -220,7 +241,33 @@ class _GamePlayScreenState extends State<GamePlayScreen> {
                   break;
               }
             },
-            itemBuilder: (context) => [
+            itemBuilder: (context) {
+              final soundEnabled =
+                  context.read<GameProvider>().accountSettings.soundEnabled;
+              return [
+              if (compactAppBar) ...[
+                PopupMenuItem(
+                  value: 'sound',
+                  child: Row(
+                    children: [
+                      Icon(soundEnabled ? Icons.volume_off : Icons.volume_up),
+                      const SizedBox(width: 8),
+                      Text(soundEnabled ? '關閉音效' : '開啟音效'),
+                    ],
+                  ),
+                ),
+                const PopupMenuItem(
+                  value: 'monitor',
+                  child: Row(
+                    children: [
+                      Icon(Icons.monitor),
+                      SizedBox(width: 8),
+                      Text('自動更新模式'),
+                    ],
+                  ),
+                ),
+                const PopupMenuDivider(),
+              ],
               const PopupMenuItem(
                 value: 'detail',
                 child: Row(
@@ -281,7 +328,8 @@ class _GamePlayScreenState extends State<GamePlayScreen> {
                   ],
                 ),
               ),
-            ],
+            ];
+            },
           ),
         ],
       ),
@@ -329,24 +377,6 @@ class _GamePlayScreenState extends State<GamePlayScreen> {
               }
             },
           ),
-
-        // 上一局結果小卡（右上角，AppBar 下方）
-        Consumer<GameProvider>(
-          builder: (context, provider, _) {
-            final game = provider.currentGame;
-            if (game == null || game.rounds.isEmpty) return const SizedBox.shrink();
-            final lastRound = game.rounds.last;
-            final isWinRound = lastRound.type == RoundType.win ||
-                lastRound.type == RoundType.selfDraw ||
-                lastRound.type == RoundType.multiWin;
-            if (!isWinRound) return const SizedBox.shrink();
-            return Positioned(
-              top: kToolbarHeight + MediaQuery.of(context).padding.top + 8,
-              right: 8,
-              child: _buildLastRoundCard(game, lastRound),
-            );
-          },
-        ),
 
         // 自動更新模式 badge（右下角小標示）
         if (_isMonitorMode && !_showWinAnnouncement)
@@ -411,7 +441,8 @@ class _GamePlayScreenState extends State<GamePlayScreen> {
     return GestureDetector(
       onTap: () => _showLastRoundAnnouncement(game),
       child: Container(
-        width: 80,
+        // 最小寬 80，分數位數較多（如 -1000）時自動加寬，避免溢出
+        constraints: const BoxConstraints(minWidth: 80),
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
         decoration: BoxDecoration(
           color: Colors.black.withValues(alpha: 0.75),
@@ -520,6 +551,13 @@ class _GamePlayScreenState extends State<GamePlayScreen> {
 
   Widget _buildMahjongTable(Game game) {
     final scores = game.currentScores;
+    final lastRound = game.rounds.isEmpty ? null : game.rounds.last;
+    final lastWinRound = lastRound != null &&
+            (lastRound.type == RoundType.win ||
+                lastRound.type == RoundType.selfDraw ||
+                lastRound.type == RoundType.multiWin)
+        ? lastRound
+        : null;
     return SafeArea(
       top: false,
       maintainBottomViewPadding: true,
@@ -560,6 +598,15 @@ class _GamePlayScreenState extends State<GamePlayScreen> {
                     scores,
                     TableLayout.cardWidthFor(width),
                   ),
+                  // 上一局結果小卡：由 TableLayout 放在不遮住座位卡的角落
+                  if (lastWinRound != null)
+                    LayoutId(
+                      id: TableSlot.lastRound,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: _buildLastRoundCard(game, lastWinRound),
+                      ),
+                    ),
                 ],
               ),
             ],
@@ -647,19 +694,28 @@ class _GamePlayScreenState extends State<GamePlayScreen> {
   }) {
     final s = cardWidth / TableLayout.maxCardWidth;
     final textScale = TableLayout.textScaleFor(s);
+    final colorScheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    // 莊家卡面：在卡片底色上疊一層淡金色後轉為不透明，避免牌桌框線透出、文字變淡
+    final dealerCardColor = Color.alphaBlend(
+      AppConstants.dealerColor.withValues(alpha: 0.16),
+      colorScheme.surfaceContainerLow,
+    );
+    // 非莊家卡面：中性灰（主題底色偏金），與莊家的金色卡面明顯區隔
+    final seatCardColor = isDark
+        ? AppConstants.seatCardColorDark
+        : AppConstants.seatCardColorLight;
 
     return TapScaleWrapper(
       onTap: onTap,
       child: Card(
-        elevation: 4,
+        elevation: isDealer ? 6 : 4,
         margin: const EdgeInsets.all(TableLayout.cardMargin),
-        color: isDealer
-            ? AppConstants.dealerColor.withValues(alpha: 0.12)
-            : null,
+        color: isDealer ? dealerCardColor : seatCardColor,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16 * s),
           side: isDealer
-              ? const BorderSide(color: AppConstants.dealerColor, width: 2)
+              ? BorderSide(color: AppConstants.dealerColor, width: 2.5 * s)
               : BorderSide.none,
         ),
         child: Container(
@@ -683,24 +739,26 @@ class _GamePlayScreenState extends State<GamePlayScreen> {
                       ),
                     ),
                     if (isDealer) ...[
-                      SizedBox(width: 4 * s),
-                      Text(
-                        '莊',
-                        style: TextStyle(
-                          fontSize: 16 * s * textScale,
-                          fontWeight: FontWeight.bold,
-                          color: AppConstants.dealerColor,
+                      SizedBox(width: 6 * s),
+                      // 金底深字的標籤，淺色與深色主題都清楚
+                      Container(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: 6 * s,
+                          vertical: 1 * s,
                         ),
-                      ),
-                      if (consecutiveWins > 0)
-                        Text(
-                          ' 連$consecutiveWins',
+                        decoration: BoxDecoration(
+                          color: AppConstants.dealerColor,
+                          borderRadius: BorderRadius.circular(8 * s),
+                        ),
+                        child: Text(
+                          consecutiveWins > 0 ? '莊 連$consecutiveWins' : '莊',
                           style: TextStyle(
-                            fontSize: 16 * s * textScale,
+                            fontSize: 14 * s * textScale,
                             fontWeight: FontWeight.bold,
-                            color: AppConstants.dealerColor,
+                            color: Colors.black87,
                           ),
                         ),
+                      ),
                     ],
                   ],
                 ),
