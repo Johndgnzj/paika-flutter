@@ -592,7 +592,9 @@ class _GameDetailScreenState extends State<GameDetailScreen> {
               padding: const EdgeInsets.all(8),
               child: Column(
                 children: displayRounds.map((round) {
-                  final dealer = game.players[round.dealerSeat.clamp(0, 3)];
+                  // 以該局當時的莊家顯示（之後換過位也正確）
+                  final dealer = game.dealerOfRound(round) ??
+                      game.players[round.dealerSeat.clamp(0, 3)];
                   final consecutiveWins = round.consecutiveWins;
 
                   return Container(

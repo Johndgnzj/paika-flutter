@@ -12,6 +12,23 @@ class SwapPositionDialog extends StatefulWidget {
 
   const SwapPositionDialog({super.key, required this.game});
 
+  /// 算出把座位排列從 [from] 變成 [to] 所需的兩兩交換步驟（依序執行）。
+  /// 以工作副本逐步模擬，每一步都對照「已交換後」的排列，三人以上輪換也能正確完成。
+  static List<(int, int)> swapSteps(List<String> from, List<String> to) {
+    final working = List<String>.from(from);
+    final steps = <(int, int)>[];
+    for (int i = 0; i < working.length; i++) {
+      if (working[i] == to[i]) continue;
+      final j = working.indexOf(to[i], i + 1);
+      if (j < 0) continue;
+      final temp = working[i];
+      working[i] = working[j];
+      working[j] = temp;
+      steps.add((i, j));
+    }
+    return steps;
+  }
+
   @override
   State<SwapPositionDialog> createState() => _SwapPositionDialogState();
 }
@@ -134,20 +151,14 @@ class _SwapPositionDialogState extends State<SwapPositionDialog> {
                   onPressed: _hasChanged()
                       ? () async {
                           final provider = context.read<GameProvider>();
-                          
-                          // 找出差異並交換
-                          for (int i = 0; i < 4; i++) {
-                            if (_players[i].id != widget.game.players[i].id) {
-                              // 找到交換的目標位置
-                              for (int j = i + 1; j < 4; j++) {
-                                if (_players[i].id == widget.game.players[j].id) {
-                                  await provider.swapPlayers(i, j);
-                                  break;
-                                }
-                              }
-                            }
+                          final steps = SwapPositionDialog.swapSteps(
+                            widget.game.players.map((p) => p.id).toList(),
+                            _players.map((p) => p.id).toList(),
+                          );
+                          for (final (seat1, seat2) in steps) {
+                            await provider.swapPlayers(seat1, seat2);
                           }
-                          
+
                           if (context.mounted) {
                             Navigator.pop(context);
                           }
@@ -171,7 +182,7 @@ class _SwapPositionDialogState extends State<SwapPositionDialog> {
   }) {
     return List.generate(4, (index) {
       final player = _players[index];
-      final windPos = (index - widget.game.dealerSeat + 4) % 4;
+      final windPos = widget.game.seatWindIndex(index); // 與牌桌相同規則
       final windName = AppConstants.windNames[windPos];
       final isSelected = _selectedIndex == index;
       

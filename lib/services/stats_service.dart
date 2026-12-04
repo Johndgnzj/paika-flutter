@@ -1,5 +1,6 @@
 import '../models/game.dart';
 import '../models/hand_pattern.dart';
+import '../models/player.dart';
 import '../models/round.dart';
 import 'calculation_service.dart';
 
@@ -154,7 +155,12 @@ class StatsService {
     TimeRange timeRange = TimeRange.month,
     DateTime? customStart,
     DateTime? customEnd,
+    String Function(Player player)? opponentKeyOf,
   }) {
+    // 對手識別：預設用 profileId（userId），沒有才退回名稱。
+    // 呼叫端可傳入反查本帳號玩家檔案的函式，讓跨帳號牌局的同一人也能合併。
+    final keyOf = opponentKeyOf ??
+        (Player p) => p.userId ?? 'name:${p.name}';
     // 篩選包含該玩家的牌局（任一 profileId 符合即可）
     var relevantGames = games.where((game) {
       return game.players.any((p) => profileIds.contains(p.userId));
@@ -208,6 +214,9 @@ class StatsService {
       }).toList();
     }
 
+    // 由新到舊處理，讓對手名稱等取最新的資料
+    relevantGames.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+
     if (relevantGames.isEmpty) {
       return PlayerStats(
         totalGames: 0,
@@ -260,14 +269,9 @@ class StatsService {
       if (gameScore > bestGameScore) bestGameScore = gameScore;
       if (gameScore < worstGameScore) worstGameScore = gameScore;
 
-      // 計算排名
-      final sortedScores = scores.entries.toList()
-        ..sort((a, b) => b.value.compareTo(a.value));
-      int rank = 1;
-      for (final entry in sortedScores) {
-        if (entry.key == playerId) break;
-        rank++;
-      }
+      // 計算排名（同分同名次：名次 = 1 + 分數比我高的人數）
+      final rank =
+          1 + scores.entries.where((e) => e.value > gameScore).length;
 
       gameSummaries.add(
         GameSummary(
@@ -288,11 +292,11 @@ class StatsService {
         final round = game.rounds[i];
         totalRounds++;
 
-        // 有效台數（含莊家、連莊加台）
+        // 有效台數（含莊家、連莊加台；一炮多響取本人的台數）
         final effTai = CalculationService.effectiveTaiFromRound(
+          game,
           round,
-          game.settings,
-          game.players,
+          winnerId: playerId,
         );
 
         // 檢查該局得分（追蹤最高單局記錄）
@@ -371,41 +375,28 @@ class StatsService {
           acc.count++;
         }
 
-        // 對手勝負統計
-        if (round.type == RoundType.win || round.type == RoundType.selfDraw) {
-          if (round.winnerId == playerId && round.loserId != null) {
-            // 我胡了對手（放槍）
-            final opp = game.players.firstWhere((p) => p.id == round.loserId);
-            _getOpponent(
-              opponentMap,
-              opp.name,
-              opp.emoji,
-              opp.userId,
-            ).winsAgainst++;
-            if (round.type == RoundType.win) {
-              _getOpponent(
-                opponentMap,
-                opp.name,
-                opp.emoji,
-                opp.userId,
-              ).winsBy++;
+        // 對手勝負統計（放槍胡與一炮多響；自摸沒有特定放槍者）
+        if ((round.type == RoundType.win || round.type == RoundType.multiWin) &&
+            round.loserId != null) {
+          final winners = round.type == RoundType.win
+              ? [if (round.winnerId != null) round.winnerId!]
+              : round.winnerIds;
+          if (winners.contains(playerId)) {
+            // 我胡了對手（對手放槍）
+            final opp = _findPlayer(game, round.loserId!);
+            if (opp != null) {
+              final acc = _getOpponent(opponentMap, opp, keyOf);
+              acc.winsAgainst++;
+              acc.winsBy++;
             }
-          } else if (round.loserId == playerId && round.winnerId != null) {
-            // 對手胡了我
-            final opp = game.players.firstWhere((p) => p.id == round.winnerId);
-            _getOpponent(
-              opponentMap,
-              opp.name,
-              opp.emoji,
-              opp.userId,
-            ).lossesAgainst++;
-            if (round.type == RoundType.win) {
-              _getOpponent(
-                opponentMap,
-                opp.name,
-                opp.emoji,
-                opp.userId,
-              ).lossesBy++;
+          } else if (round.loserId == playerId) {
+            // 對手胡了我（我放槍；一炮多響時每位贏家各算一次）
+            for (final winnerId in winners) {
+              final opp = _findPlayer(game, winnerId);
+              if (opp == null) continue;
+              final acc = _getOpponent(opponentMap, opp, keyOf);
+              acc.lossesAgainst++;
+              acc.lossesBy++;
             }
           }
         }
@@ -414,12 +405,7 @@ class StatsService {
       // 記錄同場對手
       for (final opp in game.players) {
         if (opp.id != playerId) {
-          final acc = _getOpponent(
-            opponentMap,
-            opp.name,
-            opp.emoji,
-            opp.userId,
-          );
+          final acc = _getOpponent(opponentMap, opp, keyOf);
           acc.gamesTogether++;
           acc.roundsTogether += game.rounds.length;
         }
@@ -489,18 +475,25 @@ class StatsService {
     );
   }
 
+  /// 取得（或建立）對手累計器。牌局依時間由新到舊處理，第一次遇到時的名稱即最新名稱。
   static _OpponentAccumulator _getOpponent(
     Map<String, _OpponentAccumulator> map,
-    String name,
-    String emoji, [
-    String? userId,
-  ]) {
+    Player opp,
+    String Function(Player) keyOf,
+  ) {
     final acc = map.putIfAbsent(
-      name,
-      () => _OpponentAccumulator(name: name, emoji: emoji),
+      keyOf(opp),
+      () => _OpponentAccumulator(name: opp.name, emoji: opp.emoji),
     );
-    acc.userId ??= userId; // 記錄第一個非空 userId 作為頭像反查依據
+    acc.userId ??= opp.userId; // 記錄第一個非空 userId 作為頭像反查依據
     return acc;
+  }
+
+  static Player? _findPlayer(Game game, String playerId) {
+    for (final p in game.players) {
+      if (p.id == playerId) return p;
+    }
+    return null;
   }
 
   /// 依 ID 解析牌型（系統 + 該局自訂）；找不到時以 ID 作為名稱、台數 0

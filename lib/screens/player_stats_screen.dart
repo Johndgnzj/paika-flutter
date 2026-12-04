@@ -92,6 +92,9 @@ class _PlayerStatsScreenState extends State<PlayerStatsScreen> {
             timeRange: _timeRange,
             customStart: _customRange?.start,
             customEnd: _customRange?.end,
+            // 對手依本帳號的玩家檔案識別（同名不同人分開、改名不拆開）
+            opponentKeyOf: (p) =>
+                provider.profileForPlayer(p)?.id ?? 'name:${p.name}',
           );
 
           return SingleChildScrollView(

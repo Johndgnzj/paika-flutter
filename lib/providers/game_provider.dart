@@ -596,7 +596,12 @@ class GameProvider with ChangeNotifier {
       final newerLastPlayedAt = keepProfile.lastPlayedAt.isAfter(mergeProfile.lastPlayedAt)
           ? keepProfile.lastPlayedAt
           : mergeProfile.lastPlayedAt;
-      final updatedMergedIds = [...keepProfile.mergedProfileIds, mergeId];
+      // 被合併者先前合併過的 profileId 也要一併帶過來，否則多層合併後統計會漏掉舊牌局
+      final updatedMergedIds = {
+        ...keepProfile.mergedProfileIds,
+        mergeId,
+        ...mergeProfile.mergedProfileIds,
+      }.where((id) => id != keepId).toList();
 
       _playerProfiles[keepIndex] = keepProfile.copyWith(
         lastPlayedAt: newerLastPlayedAt,
@@ -785,6 +790,7 @@ class GameProvider with ChangeNotifier {
     String? notes,
     List<String> handPatternIds = const [],
     Map<String, List<String>> winnerHandPatterns = const {},
+    Map<String, int> winnerTaiMap = const {},
     DiceRuleMode diceMode = DiceRuleMode.none,
     int diceFactor = 1,
   }) {
@@ -803,9 +809,11 @@ class GameProvider with ChangeNotifier {
       consecutiveWins: _currentGame!.consecutiveWins,
       jiangNumber: _currentGame!.jiangNumber,
       jiangStartDealerPassCount: _currentGame!.currentJiang?.startDealerPassCount ?? 0,
+      dealerId: _currentGame!.dealer.id,
       notes: notes,
       handPatternIds: handPatternIds,
       winnerHandPatterns: winnerHandPatterns,
+      winnerTaiMap: winnerTaiMap,
       diceMode: diceMode,
       diceFactor: diceFactor,
     );
@@ -950,6 +958,9 @@ class GameProvider with ChangeNotifier {
       tai: primaryTai,
       scoreChanges: scoreChanges,
       winnerHandPatterns: winnerHandPatterns,
+      winnerTaiMap: {
+        for (final id in winnerIds) id: (taiMap[id] ?? 0) + (flowerMap[id] ?? 0),
+      },
     );
 
     _currentGame = _currentGame!.addRound(round);
@@ -1073,8 +1084,11 @@ class GameProvider with ChangeNotifier {
   Future<void> updateSettings(GameSettings newSettings) async {
     _settings = newSettings;
     if (_currentGame != null) {
-      // 設定頁修改後，當前牌局也要使用新設定；否則詐胡等計算仍讀取建局時的舊快照。
-      _currentGame = _currentGame!.copyWith(settings: newSettings);
+      // 設定頁的規則（詐胡、自訂牌型等）要即時套用到進行中牌局，
+      // 但底台與加台規則是開局時為該牌局選定的，不能被全域設定覆蓋。
+      _currentGame = _currentGame!.copyWith(
+        settings: _currentGame!.settings.withAccountRulesFrom(newSettings),
+      );
       await _saveCurrentGame();
     }
     if (_currentAccountId != null) {
@@ -1135,9 +1149,19 @@ class GameProvider with ChangeNotifier {
     notifyListeners();
   }
 
-  /// 記錄自訂 Round
-  Future<void> recordCustomRound(Round round) async {
+  /// 記錄流局（不計分，莊家連莊）
+  Future<void> recordDraw() async {
     if (_currentGame == null) return;
+
+    // 與其他局相同：先確保當前將存在（滿 16 次過莊時開新將），再建立快照
+    _ensureCurrentJiang();
+
+    final round = _createRound(
+      type: RoundType.draw,
+      tai: 0,
+      scoreChanges: CalculationService.calculateDraw(game: _currentGame!),
+      notes: '流局',
+    );
 
     _currentGame = _currentGame!.addRound(round);
     await _saveCurrentGame();

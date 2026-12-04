@@ -93,6 +93,17 @@ class GameSettings {
     );
   }
 
+  /// 把「帳號層級規則」（詐胡、一炮多響、自訂牌型）套到這份牌局設定上。
+  /// 底分、每台分數與自摸／莊家／連莊加台是開局時為該牌局選定的，維持不變。
+  GameSettings withAccountRulesFrom(GameSettings account) {
+    return copyWith(
+      falseWinPayAll: account.falseWinPayAll,
+      falseWinTai: account.falseWinTai,
+      supportMultiWin: account.supportMultiWin,
+      customPatterns: account.customPatterns,
+    );
+  }
+
   /// 計算分數
   /// [tai] 台數
   /// [isSelfDraw] 是否自摸

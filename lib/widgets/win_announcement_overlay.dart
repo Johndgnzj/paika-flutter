@@ -68,9 +68,8 @@ class _WinAnnouncementOverlayState extends State<WinAnnouncementOverlay>
 
     if (widget.playSound) {
       SoundService.playForRound(
+        game: widget.game,
         round: widget.round,
-        settings: widget.game.settings,
-        players: widget.game.players,
         enabled: widget.soundEnabled,
         volume: widget.soundVolume,
       );
@@ -137,9 +136,9 @@ class _WinAnnouncementOverlayState extends State<WinAnnouncementOverlay>
   }
 
   /// 某位贏家的有效台數（用 CalculationService 計算，與分數無關）
-  int _effTaiForWinner(String _) {
+  int _effTaiForWinner(String winnerId) {
     return CalculationService.effectiveTaiFromRound(
-        widget.round, widget.game.settings, widget.game.players);
+        widget.game, widget.round, winnerId: winnerId);
   }
 
   /// 骰規標籤（未使用時回 null）
@@ -169,11 +168,11 @@ class _WinAnnouncementOverlayState extends State<WinAnnouncementOverlay>
     final players = widget.game.players;
 
     // 有效台數（單一贏家時用）
-    final effTai = CalculationService.effectiveTaiFromRound(round, settings, players);
+    final effTai = CalculationService.effectiveTaiFromRound(widget.game, round);
 
     // 非莊家自摸：分別顯示兩種台數
-    final winnerIsDealer = round.dealerSeat < players.length &&
-        players[round.dealerSeat].id == round.winnerId;
+    final winnerIsDealer =
+        widget.game.dealerIdOfRound(round) == round.winnerId;
     int? dealerPayTai;
     int normalTai = effTai;
     if (_isSelfDraw && !winnerIsDealer) {

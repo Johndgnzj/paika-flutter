@@ -494,15 +494,21 @@ class _QuickScoreDialogState extends State<QuickScoreDialog> {
       previewText =
           '$base$diceNote\n${widget.selectedPlayer.name} +$amt\n${_loser!.name} -$amt';
     } else if (_scoreType == 'falseWin') {
-      final penalty = settings.calculateScore(settings.falseWinTai);
-      if (settings.falseWinPayAll) {
-        previewText = '詐胡賠三家\n'
-                     '${widget.selectedPlayer.name} -${penalty * 3}\n'
-                     '其他各 +$penalty';
-      } else {
-        previewText = '詐胡賠莊家\n'
-                     '${widget.selectedPlayer.name} -$penalty';
-      }
+      // 與實際記分共用同一套計算，避免預覽與結果不一致
+      final changes = CalculationService.calculateFalseWin(
+        game: game,
+        falserId: widget.selectedPlayer.id,
+      );
+      final receivers = game.players
+          .where((p) => (changes[p.id] ?? 0) > 0)
+          .toList();
+      final title = receivers.length == 1 ? '詐胡賠莊家' : '詐胡賠三家';
+      final lines = receivers
+          .map((p) => '${p.name} +${changes[p.id]}')
+          .join('，');
+      previewText = '$title\n'
+                   '${widget.selectedPlayer.name} ${changes[widget.selectedPlayer.id]}\n'
+                   '$lines';
     }
 
     final theme = Theme.of(context);
