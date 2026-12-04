@@ -6,6 +6,12 @@ on:
       - main
   workflow_dispatch:
 
+# 同一時間只跑一個正式站部署，避免兩次推送同時部署時，較舊的版本晚完成而蓋掉新版。
+# 不取消進行中的部署；排隊中只保留最新一次推送（它已包含先前所有的 commit）。
+concurrency:
+  group: firebase-hosting-live
+  cancel-in-progress: false
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
