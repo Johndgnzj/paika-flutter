@@ -115,6 +115,50 @@ class PlayerAvatar extends StatelessWidget {
   }
 }
 
+/// 目前帳號的頭像（首頁、設定頁共用）
+///
+/// 有「自己」的玩家檔案時，以該檔案顯示（照片或 emoji），與首頁一致；
+/// 還沒有自己的玩家檔案時，顯示已上傳的帳號照片 [accountPhotoData]，
+/// 都沒有則顯示 🀄。
+class SelfAccountAvatar extends StatelessWidget {
+  final PlayerProfile? selfProfile;
+  final String? accountPhotoData;
+  final double size;
+
+  const SelfAccountAvatar({
+    super.key,
+    required this.selfProfile,
+    this.accountPhotoData,
+    this.size = 40,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final profile = selfProfile;
+    if (profile != null) {
+      return PlayerAvatar(profile: profile, size: size);
+    }
+    final photo = accountPhotoData;
+    if (photo != null && photo.isNotEmpty) {
+      try {
+        return CircleAvatar(
+          radius: size / 2,
+          backgroundImage: MemoryImage(base64Decode(photo.split(',').last)),
+        );
+      } catch (_) {
+        // 解析失敗時退回 🀄
+      }
+    }
+    return SizedBox(
+      width: size,
+      height: size,
+      child: Center(
+        child: Text('🀄', style: TextStyle(fontSize: size * 0.8)),
+      ),
+    );
+  }
+}
+
 /// 牌局中玩家頭像
 ///
 /// 牌局內的 [Player] 只帶 emoji，完整頭像資訊（自訂照片 / 帳號頭像）存在
