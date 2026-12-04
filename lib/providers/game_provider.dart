@@ -68,6 +68,15 @@ class GameProvider with ChangeNotifier {
   /// 取得 selfProfileId（若有設定）
   String? get selfProfileId => _accountSettings.selfProfileId;
 
+  /// 代表「自己」的玩家檔案（首頁與設定頁的帳號頭像共用）
+  PlayerProfile? get selfProfile {
+    final selfId = _accountSettings.selfProfileId;
+    for (final profile in playerProfiles) {
+      if (profile.id == selfId || profile.isSelf) return profile;
+    }
+    return null;
+  }
+
   /// 取得帳號設定
   AccountSettings get accountSettings => _accountSettings;
 

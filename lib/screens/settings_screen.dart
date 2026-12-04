@@ -1,11 +1,10 @@
-import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import '../models/hand_pattern.dart';
+import '../models/player_profile.dart';
 import '../providers/game_provider.dart';
 import '../services/auth_service.dart';
 import '../services/avatar_service.dart';
@@ -14,6 +13,7 @@ import '../services/firestore_service.dart';
 import '../services/sound_service.dart';
 import '../utils/legal_texts.dart';
 import '../widgets/animation_helpers.dart';
+import '../widgets/player_avatar.dart';
 import 'custom_patterns_screen.dart';
 import 'legal_screen.dart';
 import 'help_screen.dart';
@@ -56,6 +56,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
       final url = await AvatarService.uploadAccountAvatarFromBase64(base64Data);
       if (url != null && mounted) {
         setState(() => _accountAvatarData = url);
+        // 讓「自己」的玩家檔案改用帳號頭像，首頁與設定頁才會一起顯示新照片
+        final provider = context.read<GameProvider>();
+        final self = provider.selfProfile;
+        if (self != null && self.avatarType != AvatarType.accountAvatar) {
+          await provider.updatePlayerProfile(
+            self.id,
+            avatarType: AvatarType.accountAvatar,
+          );
+        }
+        if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('大頭照已更新')),
         );
@@ -63,33 +73,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     } finally {
       if (mounted) setState(() => _avatarLoading = false);
     }
-  }
-
-  Widget _buildAvatarWidget(String initial) {
-    if (_accountAvatarData != null) {
-      try {
-        final base64String = _accountAvatarData!.split(',').last;
-        final Uint8List bytes = base64Decode(base64String);
-        return CircleAvatar(
-          radius: 28,
-          backgroundImage: MemoryImage(bytes),
-        );
-      } catch (_) {
-        // fallback
-      }
-    }
-    return CircleAvatar(
-      radius: 28,
-      backgroundColor: Theme.of(context).colorScheme.primaryContainer,
-      child: Text(
-        initial,
-        style: TextStyle(
-          color: Theme.of(context).colorScheme.onPrimaryContainer,
-          fontWeight: FontWeight.bold,
-          fontSize: 20,
-        ),
-      ),
-    );
   }
 
   Future<void> _loadVersion() async {
@@ -124,18 +107,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 builder: (context, auth, _) {
                   final name = auth.displayName ?? '';
                   final email = auth.email ?? '';
-                  final initial = (name.isNotEmpty
-                          ? name[0]
-                          : email.isNotEmpty
-                              ? email[0]
-                              : '?')
-                      .toUpperCase();
                   return ListTile(
                     leading: GestureDetector(
                       onTap: _avatarLoading ? null : _pickAndUploadAvatar,
                       child: Stack(
                         children: [
-                          _buildAvatarWidget(initial),
+                          SelfAccountAvatar(
+                            selfProfile: provider.selfProfile,
+                            accountPhotoData: _accountAvatarData,
+                            size: 56,
+                          ),
                           if (_avatarLoading)
                             const Positioned.fill(
                               child: CircleAvatar(
