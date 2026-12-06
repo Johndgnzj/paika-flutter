@@ -332,10 +332,7 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
                   border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child: Text(
-                  player.emoji,
-                  style: const TextStyle(fontSize: 28),
-                ),
+                child: PlayerGameAvatar(player: player, size: 28),
               ),
             ),
 
