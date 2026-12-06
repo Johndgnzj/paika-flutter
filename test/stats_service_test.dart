@@ -50,6 +50,43 @@ Round round(
     );
 
 void main() {
+  test('全部包含前一年牌局；半年包含精確 cutoff 並排除前一瞬間', () {
+    final now = DateTime(2026, 8, 31, 12, 30);
+    final cutoff = DateTime(2026, 2, 28, 12, 30);
+    Game gameAt(String id, DateTime date) => Game(
+      id: id,
+      createdAt: date,
+      settings: const GameSettings(),
+      players: [p('A'), p('B'), p('C'), p('D')],
+      status: GameStatus.finished,
+    );
+    final games = [
+      gameAt('recent', now),
+      gameAt('prior-year', DateTime(2025, 12, 31)),
+      gameAt('cutoff', cutoff),
+      gameAt('before-cutoff', cutoff.subtract(const Duration(microseconds: 1))),
+    ];
+
+    final all = StatsService.getPlayerStats(
+      ['uA'], games, timeRange: TimeRange.all, now: now,
+    );
+    final halfYear = StatsService.getPlayerStats(
+      ['uA'], games, timeRange: TimeRange.halfYear, now: now,
+    );
+    expect(all.totalGames, 4);
+    expect(all.recentGames.map((game) => game.gameId), contains('prior-year'));
+    expect(halfYear.recentGames.map((game) => game.gameId), ['recent', 'cutoff']);
+
+    final leapYearNow = DateTime(2024, 8, 31, 12, 30);
+    final leapGames = [
+      gameAt('leap-cutoff', DateTime(2024, 2, 29, 12, 30)),
+      gameAt('before-leap-cutoff', DateTime(2024, 2, 29, 12, 29, 59, 999, 999)),
+    ];
+    final leapHalfYear = StatsService.getPlayerStats(
+      ['uA'], leapGames, timeRange: TimeRange.halfYear, now: leapYearNow,
+    );
+    expect(leapHalfYear.recentGames.map((game) => game.gameId), ['leap-cutoff']);
+  });
   test('一炮多響計入對手勝負，且各贏家用自己的台數', () {
     final game = Game(
       id: 'g1',
@@ -132,6 +169,63 @@ void main() {
     expect(opponent.roundsTogether, 3);
     expect(opponent.winsBy, 1);
     expect(opponent.lossesBy, 1);
+  });
+
+  testWidgets('玩家統計預設顯示全部歷史場次', (tester) async {
+    final auth = TestAuth();
+    final provider = GameProvider();
+    addTearDown(provider.dispose);
+    final now = DateTime.now();
+    final self = PlayerProfile(
+      id: 'uA',
+      accountId: auth.uid,
+      name: 'A',
+      emoji: '🀄',
+      isSelf: true,
+      createdAt: now,
+      lastPlayedAt: now,
+    );
+    final priorYear = DateTime(now.year - 1, 12, 15);
+
+    await tester.runAsync(() async {
+      SharedPreferences.setMockInitialValues({});
+      await StorageService.savePlayerProfile(self, accountId: auth.uid);
+      await StorageService.saveGame(
+        Game(
+          id: 'prior-year-game',
+          accountId: auth.uid,
+          createdAt: priorYear,
+          settings: const GameSettings(),
+          players: [p('A'), p('B'), p('C'), p('D')],
+          status: GameStatus.finished,
+          rounds: [round(RoundType.win, winner: 'A', loser: 'B')],
+        ),
+      );
+      provider.onAuthChanged(auth);
+      while (provider.isLoading) {
+        await Future<void>.delayed(Duration.zero);
+      }
+    });
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: provider,
+        child: MaterialApp(home: PlayerStatsScreen(profile: self)),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final selector = tester.widget<SegmentedButton<TimeRange>>(
+      find.byType(SegmentedButton<TimeRange>),
+    );
+    expect(selector.selected, {TimeRange.all});
+    expect(
+      selector.segments.map((segment) => (segment.label as Text).data).toList(),
+      ['全部', '年', '半年', '月', '自訂'],
+    );
+    expect(find.text('此時間範圍內尚無牌局紀錄'), findsNothing);
+    expect(find.text('1'), findsWidgets);
+    expect(find.text('場次'), findsOneWidget);
   });
 
   testWidgets('統計頁區分同名的跨帳號對手，並保留明確合併的統計', (tester) async {

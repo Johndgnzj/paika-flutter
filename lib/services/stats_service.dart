@@ -139,10 +139,10 @@ class PlayerStats {
 
 /// 時間範圍類型
 enum TimeRange {
-  month, // 當月：本月 1 日至今天
-  quarter, // 當季：本季第一日至今天
+  all, // 全部歷史
   year, // 當年：今年 1 月 1 日至今天
-  lastYear, // 去年：去年 1 月 1 日至 12 月 31 日
+  halfYear, // 滾動六個月
+  month, // 當月：本月 1 日至今天
   custom, // 自訂區間
 }
 
@@ -159,6 +159,7 @@ class StatsService {
     TimeRange timeRange = TimeRange.month,
     DateTime? customStart,
     DateTime? customEnd,
+    DateTime? now,
     String Function(Player player)? opponentKeyOf,
   }) {
     // 對手識別：預設用 profileId（userId），沒有才退回名稱。
@@ -170,26 +171,44 @@ class StatsService {
     }).toList();
 
     // 計算時間範圍的起訖（all 不限制）
-    final now = DateTime.now();
+    final referenceNow = now ?? DateTime.now();
     DateTime? rangeStart;
     DateTime? rangeEnd;
     switch (timeRange) {
-      case TimeRange.month:
-        rangeStart = DateTime(now.year, now.month, 1);
-        rangeEnd = now;
+      case TimeRange.all:
         break;
-      case TimeRange.quarter:
-        final quarterStartMonth = ((now.month - 1) ~/ 3) * 3 + 1;
-        rangeStart = DateTime(now.year, quarterStartMonth, 1);
-        rangeEnd = now;
+      case TimeRange.month:
+        rangeStart = DateTime(referenceNow.year, referenceNow.month, 1);
+        rangeEnd = referenceNow;
+        break;
+      case TimeRange.halfYear:
+        final sixMonthsAgo = DateTime(
+          referenceNow.year,
+          referenceNow.month - 6,
+          1,
+        );
+        final lastDayOfTargetMonth = DateTime(
+          sixMonthsAgo.year,
+          sixMonthsAgo.month + 1,
+          0,
+        ).day;
+        rangeStart = DateTime(
+          sixMonthsAgo.year,
+          sixMonthsAgo.month,
+          referenceNow.day > lastDayOfTargetMonth
+              ? lastDayOfTargetMonth
+              : referenceNow.day,
+          referenceNow.hour,
+          referenceNow.minute,
+          referenceNow.second,
+          referenceNow.millisecond,
+          referenceNow.microsecond,
+        );
+        rangeEnd = referenceNow;
         break;
       case TimeRange.year:
-        rangeStart = DateTime(now.year, 1, 1);
-        rangeEnd = now;
-        break;
-      case TimeRange.lastYear:
-        rangeStart = DateTime(now.year - 1, 1, 1);
-        rangeEnd = DateTime(now.year - 1, 12, 31, 23, 59, 59, 999);
+        rangeStart = DateTime(referenceNow.year, 1, 1);
+        rangeEnd = referenceNow;
         break;
       case TimeRange.custom:
         rangeStart = customStart;
