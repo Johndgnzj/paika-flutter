@@ -29,7 +29,7 @@ class PlayerStatsScreen extends StatefulWidget {
 }
 
 class _PlayerStatsScreenState extends State<PlayerStatsScreen> {
-  TimeRange _timeRange = TimeRange.month;
+  TimeRange _timeRange = TimeRange.all;
   DateTimeRange? _customRange; // 自訂時間區間（_timeRange == custom 時生效）
   late PlayerProfile _currentProfile;
 
@@ -147,11 +147,11 @@ class _PlayerStatsScreenState extends State<PlayerStatsScreen> {
                 child: SegmentedButton<TimeRange>(
                   showSelectedIcon: false,
                   segments: const [
-                    ButtonSegment(value: TimeRange.month, label: Text('月')),
-                    ButtonSegment(value: TimeRange.quarter, label: Text('季')),
+                    ButtonSegment(value: TimeRange.all, label: Text('全部')),
                     ButtonSegment(value: TimeRange.year, label: Text('年')),
-                    ButtonSegment(value: TimeRange.lastYear, label: Text('去年')),
-                    ButtonSegment(value: TimeRange.custom, label: Text('自定')),
+                    ButtonSegment(value: TimeRange.halfYear, label: Text('半年')),
+                    ButtonSegment(value: TimeRange.month, label: Text('月')),
+                    ButtonSegment(value: TimeRange.custom, label: Text('自訂')),
                   ],
                   selected: {_timeRange},
                   onSelectionChanged: (Set<TimeRange> selected) async {
