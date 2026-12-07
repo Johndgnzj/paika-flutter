@@ -166,11 +166,15 @@ class AuthorizationRulesTests(unittest.TestCase):
         before = {'active': True, 'source': 'app_store', 'revoked': False}
         self.grant(**before)
         status, result = self.audited('users/alice/entitlements/pro',
-            {**before, 'overrideSource': 'manual', 'features': {'statistics': False}})
-        if status != 200:
-            print('Preexisting entitlement:', request('GET', f'/v1/{ROOT}/users/alice/entitlements/pro', identity='owner'))
-            print('Audit after denied write:', request('GET', f'/v1/{ROOT}/accessAudit/' + 'A' * 20, identity='owner'))
+            {**before, 'overrideSource': 'manual', 'features': {'statistics': False}}, before)
         self.assertEqual(status, 200, result)
+
+    def test_incorrect_audit_before_is_denied(self):
+        before = {'active': True, 'source': 'app_store', 'revoked': False}
+        self.grant(**before)
+        status, result = self.audited('users/alice/entitlements/pro',
+            {**before, 'overrideSource': 'manual', 'features': {'statistics': False}}, {})
+        self.assertEqual(status, 403, result)
 
     def test_stale_revision_denied(self):
         before = self.config(revision=3)
