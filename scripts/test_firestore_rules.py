@@ -55,7 +55,8 @@ def request(method, path, body=None, identity=None):
         with urllib.request.urlopen(req, timeout=15) as response:
             return response.status, json.load(response)
     except urllib.error.HTTPError as error:
-        return error.code, json.load(error)
+        with error:
+            return error.code, json.load(error)
 
 
 def put(path, data, identity='owner'):
@@ -166,6 +167,9 @@ class AuthorizationRulesTests(unittest.TestCase):
         self.grant(**before)
         status, result = self.audited('users/alice/entitlements/pro',
             {**before, 'overrideSource': 'manual', 'features': {'statistics': False}})
+        if status != 200:
+            print('Preexisting entitlement:', request('GET', f'/v1/{ROOT}/users/alice/entitlements/pro', identity='owner'))
+            print('Audit after denied write:', request('GET', f'/v1/{ROOT}/accessAudit/' + 'A' * 20, identity='owner'))
         self.assertEqual(status, 200, result)
 
     def test_stale_revision_denied(self):
