@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import '../models/account_settings.dart';
 import '../models/game.dart';
@@ -9,9 +10,11 @@ import '../models/settings.dart';
 
 /// Firestore 雲端服務
 class FirestoreService {
+  static String? get signedInUid => _uid;
   static FirebaseFirestore get _db => FirebaseFirestore.instance;
 
-  static String? get _uid => FirebaseAuth.instance.currentUser?.uid;
+  static String? get _uid =>
+      Firebase.apps.isEmpty ? null : FirebaseAuth.instance.currentUser?.uid;
 
   static DocumentReference? get _userDoc {
     final uid = _uid;
@@ -115,11 +118,9 @@ class FirestoreService {
   static Stream<AccountSettings?> accountSettingsStream() {
     final doc = _userDoc;
     if (doc == null) return const Stream.empty();
-    return doc
-        .collection('settings')
-        .doc('account')
-        .snapshots()
-        .map((snapshot) {
+    return doc.collection('settings').doc('account').snapshots().map((
+      snapshot,
+    ) {
       if (!snapshot.exists) return null;
       return AccountSettings.fromJson(snapshot.data()!);
     });
@@ -133,7 +134,8 @@ class FirestoreService {
   static final Map<String, Stream<String?>> _accountAvatarStreams = {};
 
   /// 同步取得已快取的帳號頭像；尚未快取時回傳 null（呼叫端可改走非同步載入）
-  static String? cachedAccountAvatarByUid(String uid) => _accountAvatarCache[uid];
+  static String? cachedAccountAvatarByUid(String uid) =>
+      _accountAvatarCache[uid];
 
   /// 儲存帳號頭像 base64 data
   static Future<void> saveAccountAvatar(String data) async {
@@ -163,11 +165,9 @@ class FirestoreService {
   static Stream<String?> accountAvatarStream() {
     final doc = _userDoc;
     if (doc == null) return const Stream.empty();
-    return doc
-        .collection('accountAvatar')
-        .doc('default')
-        .snapshots()
-        .map((snapshot) {
+    return doc.collection('accountAvatar').doc('default').snapshots().map((
+      snapshot,
+    ) {
       if (!snapshot.exists) return null;
       return snapshot.data()?['data'] as String?;
     });
@@ -202,11 +202,12 @@ class FirestoreService {
           .doc('default')
           .snapshots()
           .map((snapshot) {
-        final raw = snapshot.exists ? (snapshot.data()?['data']) : null;
-        final data = raw is String && raw.isNotEmpty ? raw : null;
-        _accountAvatarCache[uid] = data;
-        return data;
-      }).asBroadcastStream();
+            final raw = snapshot.exists ? (snapshot.data()?['data']) : null;
+            final data = raw is String && raw.isNotEmpty ? raw : null;
+            _accountAvatarCache[uid] = data;
+            return data;
+          })
+          .asBroadcastStream();
     });
   }
 
@@ -217,7 +218,10 @@ class FirestoreService {
     final doc = _userDoc;
     if (doc == null) return;
 
-    await doc.collection('playerProfiles').doc(profile.id).set(profile.toJson());
+    await doc
+        .collection('playerProfiles')
+        .doc(profile.id)
+        .set(profile.toJson());
   }
 
   /// 載入所有玩家檔案
@@ -301,9 +305,9 @@ class FirestoreService {
         .doc(gameId)
         .snapshots()
         .map((snapshot) {
-      if (!snapshot.exists) return null;
-      return Game.fromJson(snapshot.data()!);
-    });
+          if (!snapshot.exists) return null;
+          return Game.fromJson(snapshot.data()!);
+        });
   }
 
   // --- Real-time Streams ---
@@ -323,11 +327,7 @@ class FirestoreService {
   static Stream<Game?> gameStream(String gameId) {
     final doc = _userDoc;
     if (doc == null) return const Stream.empty();
-    return doc
-        .collection('games')
-        .doc(gameId)
-        .snapshots()
-        .map((snapshot) {
+    return doc.collection('games').doc(gameId).snapshots().map((snapshot) {
       if (!snapshot.exists) return null;
       return Game.fromJson(snapshot.data()!);
     });
@@ -337,7 +337,10 @@ class FirestoreService {
   static Stream<List<Game>> gamesStream() {
     final doc = _userDoc;
     if (doc == null) return const Stream.empty();
-    return doc.collection('games').snapshots().map(
+    return doc
+        .collection('games')
+        .snapshots()
+        .map(
           (snapshot) =>
               snapshot.docs.map((d) => Game.fromJson(d.data())).toList(),
         );
@@ -347,7 +350,10 @@ class FirestoreService {
   static Stream<List<PlayerProfile>> playerProfilesStream() {
     final doc = _userDoc;
     if (doc == null) return const Stream.empty();
-    return doc.collection('playerProfiles').snapshots().map(
+    return doc
+        .collection('playerProfiles')
+        .snapshots()
+        .map(
           (snapshot) => snapshot.docs
               .map((d) => PlayerProfile.fromJson(d.data()))
               .toList(),
@@ -358,11 +364,9 @@ class FirestoreService {
   static Stream<List<Player>> savedPlayersStream() {
     final doc = _userDoc;
     if (doc == null) return const Stream.empty();
-    return doc
-        .collection('savedPlayers')
-        .doc('default')
-        .snapshots()
-        .map((snapshot) {
+    return doc.collection('savedPlayers').doc('default').snapshots().map((
+      snapshot,
+    ) {
       if (!snapshot.exists) return <Player>[];
       final data = snapshot.data()!;
       final list = data['players'] as List? ?? [];
@@ -376,17 +380,13 @@ class FirestoreService {
   static Stream<GameSettings?> settingsStream() {
     final doc = _userDoc;
     if (doc == null) return const Stream.empty();
-    return doc
-        .collection('settings')
-        .doc('default')
-        .snapshots()
-        .map((snapshot) {
+    return doc.collection('settings').doc('default').snapshots().map((
+      snapshot,
+    ) {
       if (!snapshot.exists) return null;
       return GameSettings.fromJson(snapshot.data()!);
     });
   }
-
-
 
   // --- Linked Sources (跨帳號場次查詢) ---
 
@@ -436,7 +436,10 @@ class FirestoreService {
   }
 
   /// 從其他帳號載入我參與的場次（跨帳號查詢）
-  static Future<List<Game>> loadLinkedGames(String ownerUid, String myProfileId) async {
+  static Future<List<Game>> loadLinkedGames(
+    String ownerUid,
+    String myProfileId,
+  ) async {
     final snapshot = await _db
         .collection('users')
         .doc(ownerUid)

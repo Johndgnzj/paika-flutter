@@ -17,6 +17,7 @@ import 'game_detail_screen.dart';
 import 'player_list_screen.dart';
 import 'player_stats_screen.dart';
 import 'settings_screen.dart';
+import 'pro_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -47,7 +48,9 @@ class _HomeScreenState extends State<HomeScreen> {
             : Consumer2<AuthService, GameProvider>(
                 builder: (context, auth, gameProvider, _) {
                   final name = auth.displayName;
-                  final displayName = name != null && name.isNotEmpty ? name : '牌咖';
+                  final displayName = name != null && name.isNotEmpty
+                      ? name
+                      : '牌咖';
                   return GestureDetector(
                     onTap: () => _navigateToSelfStats(context, gameProvider),
                     child: Row(
@@ -59,7 +62,12 @@ class _HomeScreenState extends State<HomeScreen> {
                           size: 28,
                         ),
                         const SizedBox(width: 8),
-                        Flexible(child: Text(displayName, overflow: TextOverflow.ellipsis)),
+                        Flexible(
+                          child: Text(
+                            displayName,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
                       ],
                     ),
                   );
@@ -80,6 +88,16 @@ class _HomeScreenState extends State<HomeScreen> {
             PopupMenuButton<String>(
               onSelected: (value) async {
                 switch (value) {
+                  case 'pro':
+                    Navigator.push(
+                      context,
+                      FadeSlidePageRoute(page: const ProScreen()),
+                    );
+                  case 'login':
+                    Navigator.push(
+                      context,
+                      FadeSlidePageRoute(page: const AuthScreen()),
+                    );
                   case 'players':
                     Navigator.push(
                       context,
@@ -123,6 +141,9 @@ class _HomeScreenState extends State<HomeScreen> {
                 }
               },
               itemBuilder: (context) => [
+                const PopupMenuItem(value: 'pro', child: Text('牌咖 Pro')),
+                if (context.read<AuthService>().isGuest)
+                  const PopupMenuItem(value: 'login', child: Text('登入／註冊帳號')),
                 const PopupMenuItem(
                   value: 'players',
                   child: Row(
@@ -178,7 +199,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 children: [
                   CircularProgressIndicator(),
                   SizedBox(height: 16),
-                  Text('載入中...', style: TextStyle(fontSize: 16, color: Colors.grey)),
+                  Text(
+                    '載入中...',
+                    style: TextStyle(fontSize: 16, color: Colors.grey),
+                  ),
                 ],
               ),
             );
@@ -191,7 +215,11 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const Icon(Icons.error_outline, size: 64, color: Colors.red),
+                    const Icon(
+                      Icons.error_outline,
+                      size: 64,
+                      color: Colors.red,
+                    ),
                     const SizedBox(height: 16),
                     Text(
                       provider.error!,
@@ -228,17 +256,18 @@ class _HomeScreenState extends State<HomeScreen> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(Icons.play_circle_outline, size: 80, color: Colors.green),
+            const Icon(
+              Icons.play_circle_outline,
+              size: 80,
+              color: Colors.green,
+            ),
             const SizedBox(height: 24),
             const Text(
               '有進行中的牌局',
               style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 16),
-            Text(
-              game.currentWindDisplay,
-              style: const TextStyle(fontSize: 20),
-            ),
+            Text(game.currentWindDisplay, style: const TextStyle(fontSize: 20)),
             const SizedBox(height: 8),
             Text(
               '已進行 ${game.rounds.length} 局',
@@ -255,7 +284,10 @@ class _HomeScreenState extends State<HomeScreen> {
               icon: const Icon(Icons.play_arrow),
               label: const Text('繼續遊戲', style: TextStyle(fontSize: 18)),
               style: ElevatedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 48, vertical: 20),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 48,
+                  vertical: 20,
+                ),
               ),
             ),
             const SizedBox(height: 16),
@@ -327,12 +359,18 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           if (_isSearching)
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 8.0),
+              padding: const EdgeInsets.symmetric(
+                horizontal: 24.0,
+                vertical: 8.0,
+              ),
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: Text(
                   '搜尋結果 (${allGames.length})',
-                  style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
             ),
@@ -350,7 +388,10 @@ class _HomeScreenState extends State<HomeScreen> {
                         const SizedBox(height: 16),
                         Text(
                           _isSearching ? '找不到符合的牌局' : '尚無牌局紀錄',
-                          style: const TextStyle(fontSize: 18, color: Colors.grey),
+                          style: const TextStyle(
+                            fontSize: 18,
+                            color: Colors.grey,
+                          ),
                         ),
                       ],
                     ),
@@ -400,7 +441,9 @@ class _HomeScreenState extends State<HomeScreen> {
               style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 12),
-            ...allGames.take(3).map((game) => _buildGameHistoryCard(context, game, provider)),
+            ...allGames
+                .take(3)
+                .map((game) => _buildGameHistoryCard(context, game, provider)),
             if (allGames.length > 3) ...[
               const SizedBox(height: 8),
               Center(
@@ -415,13 +458,15 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
 
           // 最近一起玩
-          if (recentPlayers.isNotEmpty) ...[
+          if (provider.canViewStatistics && recentPlayers.isNotEmpty) ...[
             const Text(
               '最近一起玩',
               style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 12),
-            ...recentPlayers.take(3).map((profile) => _buildRecentPlayerCard(context, profile)),
+            ...recentPlayers
+                .take(3)
+                .map((profile) => _buildRecentPlayerCard(context, profile)),
           ],
 
           // 若沒有任何記錄
@@ -483,24 +528,32 @@ class _HomeScreenState extends State<HomeScreen> {
 
   /// 點擊 AppBar 名稱進入自己的統計頁
   void _navigateToSelfStats(BuildContext context, GameProvider provider) {
+    if (!provider.canViewStatistics) {
+      Navigator.push(context, FadeSlidePageRoute(page: const ProScreen()));
+      return;
+    }
     final selfProfileId = provider.selfProfileId;
     if (selfProfileId == null) {
       // 嘗試用 isSelf 找
-      final selfProfile = provider.playerProfiles.where((p) => p.isSelf).firstOrNull;
+      final selfProfile = provider.playerProfiles
+          .where((p) => p.isSelf)
+          .firstOrNull;
       if (selfProfile != null) {
         Navigator.push(
           context,
           FadeSlidePageRoute(page: PlayerStatsScreen(profile: selfProfile)),
         );
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('請先在玩家管理中設定你的 Profile')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('請先在玩家管理中設定你的 Profile')));
       }
       return;
     }
 
-    final profile = provider.playerProfiles.where((p) => p.id == selfProfileId).firstOrNull;
+    final profile = provider.playerProfiles
+        .where((p) => p.id == selfProfileId)
+        .firstOrNull;
     if (profile != null) {
       Navigator.push(
         context,
@@ -513,7 +566,11 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  Widget _buildGameHistoryCard(BuildContext context, Game game, GameProvider provider) {
+  Widget _buildGameHistoryCard(
+    BuildContext context,
+    Game game,
+    GameProvider provider,
+  ) {
     final dateFormat = DateFormat('yyyy-MM-dd HH:mm');
     final scores = game.currentScores;
     final myProfileIds = provider.selfProfileIds;
@@ -573,7 +630,10 @@ class _HomeScreenState extends State<HomeScreen> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 4,
+                        ),
                         decoration: BoxDecoration(
                           color: game.status == GameStatus.finished
                               ? Colors.grey
@@ -645,7 +705,9 @@ class _HomeScreenState extends State<HomeScreen> {
                           player.name,
                           style: TextStyle(
                             fontSize: 16,
-                            fontWeight: myProfileIds.contains(player.userId) ? FontWeight.bold : FontWeight.normal,
+                            fontWeight: myProfileIds.contains(player.userId)
+                                ? FontWeight.bold
+                                : FontWeight.normal,
                             color: myProfileIds.contains(player.userId)
                                 ? Theme.of(context).colorScheme.primary
                                 : null,
@@ -655,18 +717,24 @@ class _HomeScreenState extends State<HomeScreen> {
                       Text(
                         CalculationService.formatScore(score),
                         style: TextStyle(
-                          fontWeight: isTop ? FontWeight.bold : FontWeight.normal,
+                          fontWeight: isTop
+                              ? FontWeight.bold
+                              : FontWeight.normal,
                           fontSize: 18,
                           color: score > 0
                               ? Colors.green
                               : score < 0
-                                  ? Colors.red
-                                  : null,
+                              ? Colors.red
+                              : null,
                         ),
                       ),
                       if (isTop) ...[
                         const SizedBox(width: 4),
-                        const Icon(Icons.emoji_events, color: Colors.amber, size: 20),
+                        const Icon(
+                          Icons.emoji_events,
+                          color: Colors.amber,
+                          size: 20,
+                        ),
                       ],
                     ],
                   ),
@@ -679,7 +747,11 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  void _showRenameDialog(BuildContext context, Game game, GameProvider provider) {
+  void _showRenameDialog(
+    BuildContext context,
+    Game game,
+    GameProvider provider,
+  ) {
     final controller = TextEditingController(text: game.name ?? '');
     showDialog(
       context: context,
@@ -710,7 +782,11 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  void _showDeleteDialog(BuildContext context, Game game, GameProvider provider) {
+  void _showDeleteDialog(
+    BuildContext context,
+    Game game,
+    GameProvider provider,
+  ) {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(

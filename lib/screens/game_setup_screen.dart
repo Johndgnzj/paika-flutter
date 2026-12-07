@@ -8,6 +8,7 @@ import '../utils/constants.dart';
 import '../widgets/animation_helpers.dart';
 import '../widgets/player_avatar.dart';
 import 'game_play_screen.dart';
+import 'pro_screen.dart';
 
 class GameSetupScreen extends StatefulWidget {
   const GameSetupScreen({super.key});
@@ -19,7 +20,8 @@ class GameSetupScreen extends StatefulWidget {
 class _GameSetupScreenState extends State<GameSetupScreen> {
   final _uuid = const Uuid();
   bool _initialized = false;
-  
+  bool _starting = false;
+
   // 玩家資料
   late List<Player> _players;
   late List<TextEditingController> _nameControllers;
@@ -56,8 +58,11 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
     _initialized = true;
 
     // 從上一局載入玩家（若存在）
-    final history = Provider.of<GameProvider>(context, listen: false).gameHistory;
-    if (history.isNotEmpty) {
+    final history = Provider.of<GameProvider>(
+      context,
+      listen: false,
+    ).gameHistory;
+    if (context.read<GameProvider>().canManagePlayers && history.isNotEmpty) {
       final lastGame = history.first; // 最新在前
       for (int i = 0; i < 4 && i < lastGame.players.length; i++) {
         _players[i] = Player(
@@ -82,9 +87,7 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('新局設定'),
-      ),
+      appBar: AppBar(title: const Text('新局設定')),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
         child: Column(
@@ -93,27 +96,24 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
             // 底台設定
             _buildScoreSettings(),
             const SizedBox(height: 32),
-            
+
             // 進階設定
             _buildAdvancedSettings(),
             const SizedBox(height: 32),
-            
+
             // 玩家設定
             _buildPlayersSection(),
             const SizedBox(height: 32),
-            
+
             // 開始按鈕
             SizedBox(
               width: double.infinity,
               child: ElevatedButton(
-                onPressed: _startGame,
+                onPressed: _starting ? null : _startGame,
                 style: ElevatedButton.styleFrom(
                   padding: const EdgeInsets.symmetric(vertical: 20),
                 ),
-                child: const Text(
-                  '開始打牌',
-                  style: TextStyle(fontSize: 22),
-                ),
+                child: const Text('開始打牌', style: TextStyle(fontSize: 22)),
               ),
             ),
           ],
@@ -131,7 +131,7 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
           style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 16),
-        
+
         // 快速選擇
         const Text('快速選擇：', style: TextStyle(fontSize: 16, color: Colors.grey)),
         const SizedBox(height: 8),
@@ -142,7 +142,7 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
             final base = combo['base']!;
             final max = combo['max']!;
             final isSelected = base == _baseScore && max == _maxTai;
-            
+
             return FilterChip(
               label: Text('$base×$max'),
               selected: isSelected,
@@ -155,9 +155,9 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
             );
           }).toList(),
         ),
-        
+
         const SizedBox(height: 16),
-        
+
         // 自訂底分
         Row(
           children: [
@@ -187,9 +187,9 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
             ),
           ],
         ),
-        
+
         const SizedBox(height: 12),
-        
+
         // 上限台數
         Row(
           children: [
@@ -232,7 +232,7 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
           style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 16),
-        
+
         SwitchListTile(
           title: const Text('自摸加台', style: TextStyle(fontSize: 16)),
           subtitle: const Text('自摸時額外加 1 台', style: TextStyle(fontSize: 14)),
@@ -244,7 +244,7 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
           },
           contentPadding: const EdgeInsets.symmetric(vertical: 4),
         ),
-        
+
         SwitchListTile(
           title: const Text('自動計算莊家台數', style: TextStyle(fontSize: 16)),
           subtitle: const Text('莊家胡牌自動多算 1 台', style: TextStyle(fontSize: 14)),
@@ -256,7 +256,7 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
           },
           contentPadding: const EdgeInsets.symmetric(vertical: 4),
         ),
-        
+
         SwitchListTile(
           title: const Text('自動計算連莊台數', style: TextStyle(fontSize: 16)),
           subtitle: const Text('連莊時自動多算對應台數', style: TextStyle(fontSize: 14)),
@@ -281,7 +281,7 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
           style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 16),
-        
+
         // 四個玩家
         Column(
           children: List.generate(4, (index) {
@@ -329,7 +329,9 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
               child: Container(
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+                  border: Border.all(
+                    color: Theme.of(context).colorScheme.outlineVariant,
+                  ),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: PlayerGameAvatar(player: player, size: 28),
@@ -368,6 +370,13 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
   }
 
   void _showProfilePicker(int index) {
+    if (!context.read<GameProvider>().canManagePlayers) {
+      Navigator.push(
+        context,
+        MaterialPageRoute<void>(builder: (_) => const ProScreen()),
+      );
+      return;
+    }
     showModalBottomSheet(
       context: context,
       builder: (sheetContext) {
@@ -378,16 +387,25 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
             children: [
               const Padding(
                 padding: EdgeInsets.all(16),
-                child: Text('選擇玩家', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                child: Text(
+                  '選擇玩家',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                ),
               ),
               const Divider(height: 1),
               // 即時新增玩家
               ListTile(
-                leading: Icon(Icons.person_add, color: Theme.of(sheetContext).colorScheme.primary),
-                title: Text('新增玩家',
-                    style: TextStyle(
-                        color: Theme.of(sheetContext).colorScheme.primary,
-                        fontWeight: FontWeight.w600)),
+                leading: Icon(
+                  Icons.person_add,
+                  color: Theme.of(sheetContext).colorScheme.primary,
+                ),
+                title: Text(
+                  '新增玩家',
+                  style: TextStyle(
+                    color: Theme.of(sheetContext).colorScheme.primary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
                 onTap: () {
                   Navigator.pop(sheetContext);
                   _showAddPlayerDialog(index);
@@ -447,15 +465,23 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   InkWell(
-                    onTap: () => _pickEmoji(dialogCtx, (e) => setLocal(() => selectedEmoji = e)),
+                    onTap: () => _pickEmoji(
+                      dialogCtx,
+                      (e) => setLocal(() => selectedEmoji = e),
+                    ),
                     borderRadius: BorderRadius.circular(8),
                     child: Container(
                       padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(
-                        border: Border.all(color: Theme.of(dialogCtx).colorScheme.outlineVariant),
+                        border: Border.all(
+                          color: Theme.of(dialogCtx).colorScheme.outlineVariant,
+                        ),
                         borderRadius: BorderRadius.circular(8),
                       ),
-                      child: Text(selectedEmoji, style: const TextStyle(fontSize: 28)),
+                      child: Text(
+                        selectedEmoji,
+                        style: const TextStyle(fontSize: 28),
+                      ),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -473,13 +499,19 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
                 ],
               ),
               actions: [
-                TextButton(onPressed: () => Navigator.pop(dialogCtx), child: const Text('取消')),
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogCtx),
+                  child: const Text('取消'),
+                ),
                 ElevatedButton(
                   onPressed: () async {
                     final name = nameController.text.trim();
                     if (name.isEmpty) return;
                     final provider = context.read<GameProvider>();
-                    final profile = await provider.addPlayerProfile(name, selectedEmoji);
+                    final profile = await provider.addPlayerProfile(
+                      name,
+                      selectedEmoji,
+                    );
                     if (dialogCtx.mounted) Navigator.pop(dialogCtx);
                     if (!mounted) return;
                     if (profile != null) {
@@ -524,7 +556,9 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
                   onPicked(emoji);
                   Navigator.pop(gridCtx);
                 },
-                child: Center(child: Text(emoji, style: const TextStyle(fontSize: 32))),
+                child: Center(
+                  child: Text(emoji, style: const TextStyle(fontSize: 32)),
+                ),
               );
             }).toList(),
           ),
@@ -553,10 +587,7 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
                     Navigator.pop(context);
                   },
                   child: Center(
-                    child: Text(
-                      emoji,
-                      style: const TextStyle(fontSize: 32),
-                    ),
+                    child: Text(emoji, style: const TextStyle(fontSize: 32)),
                   ),
                 );
               }).toList(),
@@ -568,11 +599,12 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
   }
 
   Future<void> _startGame() async {
+    if (_starting) return;
     // 驗證
     if (_players.any((p) => p.name.trim().isEmpty)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('請填寫所有玩家名稱')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('請填寫所有玩家名稱')));
       return;
     }
 
@@ -586,16 +618,22 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
       consecutiveTai: _consecutiveTai,
     );
 
-    await provider.createGame(
-      players: _players,
-      customSettings: settings,
-    );
-
-    if (mounted) {
+    setState(() => _starting = true);
+    try {
+      await provider.createGame(players: _players, customSettings: settings);
+      if (!mounted) return;
       Navigator.pushReplacement(
         context,
         FadeSlidePageRoute(page: const GamePlayScreen()),
       );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('無法建立牌局，請重試。')));
+      }
+    } finally {
+      if (mounted) setState(() => _starting = false);
     }
   }
 }

@@ -7,6 +7,8 @@ import 'package:paika/screens/game_setup_screen.dart';
 import 'package:provider/provider.dart';
 
 class _ProfileGameProvider extends GameProvider {
+  @override
+  bool get canManagePlayers => true;
   final profile = PlayerProfile(
     id: 'profile-1',
     accountId: 'account-1',

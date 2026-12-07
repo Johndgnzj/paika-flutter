@@ -1,3 +1,5 @@
+import '../models/feature_access.dart';
+import 'pro_screen.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'dart:math' as math;
@@ -52,82 +54,85 @@ class _PlayerStatsScreenState extends State<PlayerStatsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            PlayerAvatar(profile: _currentProfile, size: 28),
-            const SizedBox(width: 8),
-            Flexible(
-              child: Text(
-                _currentProfile.name,
-                overflow: TextOverflow.ellipsis,
+    return ProGate(
+      feature: ManagedFeature.statistics,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              PlayerAvatar(profile: _currentProfile, size: 28),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  _currentProfile.name,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
+            ],
+          ),
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.edit),
+              tooltip: '編輯玩家',
+              onPressed: () => _showEditSheet(context),
             ),
           ],
         ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.edit),
-            tooltip: '編輯玩家',
-            onPressed: () => _showEditSheet(context),
-          ),
-        ],
-      ),
-      body: Consumer<GameProvider>(
-        builder: (context, provider, _) {
-          // For the self profile, include linked profile IDs from other accounts so
-          // that games recorded under the linked account also appear in stats.
-          final profileIds = [
-            _currentProfile.id,
-            ..._currentProfile.mergedProfileIds,
-          ];
-          if (provider.selfProfileIds.contains(_currentProfile.id)) {
-            profileIds.addAll(provider.linkedProfileIds);
-          }
-          final stats = StatsService.getPlayerStats(
-            profileIds,
-            provider.gameHistory,
-            timeRange: _timeRange,
-            customStart: _customRange?.start,
-            customEnd: _customRange?.end,
-            opponentKeyOf: provider.opponentKeyForPlayer,
-          );
+        body: Consumer<GameProvider>(
+          builder: (context, provider, _) {
+            // For the self profile, include linked profile IDs from other accounts so
+            // that games recorded under the linked account also appear in stats.
+            final profileIds = [
+              _currentProfile.id,
+              ..._currentProfile.mergedProfileIds,
+            ];
+            if (provider.selfProfileIds.contains(_currentProfile.id)) {
+              profileIds.addAll(provider.linkedProfileIds);
+            }
+            final stats = StatsService.getPlayerStats(
+              profileIds,
+              provider.gameHistory,
+              timeRange: _timeRange,
+              customStart: _customRange?.start,
+              customEnd: _customRange?.end,
+              opponentKeyOf: provider.opponentKeyForPlayer,
+            );
 
-          return SingleChildScrollView(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _buildHeader(context, stats),
-                const SizedBox(height: 16),
-                _buildTimeRangeSelector(),
-                const SizedBox(height: 24),
-                // 空狀態改為行內顯示，確保時間範圍選擇器一直可操作
-                if (stats.totalGames == 0)
-                  _buildEmptyInRange()
-                else ...[
-                  _buildStatsCards(context, stats),
+            return SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildHeader(context, stats),
+                  const SizedBox(height: 16),
+                  _buildTimeRangeSelector(),
                   const SizedBox(height: 24),
-                  _buildTaiInfo(context, stats),
-                  const SizedBox(height: 24),
-                  if (stats.bestRound != null) ...[
-                    _buildBestRound(context, stats, provider),
+                  // 空狀態改為行內顯示，確保時間範圍選擇器一直可操作
+                  if (stats.totalGames == 0)
+                    _buildEmptyInRange()
+                  else ...[
+                    _buildStatsCards(context, stats),
                     const SizedBox(height: 24),
+                    _buildTaiInfo(context, stats),
+                    const SizedBox(height: 24),
+                    if (stats.bestRound != null) ...[
+                      _buildBestRound(context, stats, provider),
+                      const SizedBox(height: 24),
+                    ],
+                    _buildCharts(context, stats),
+                    const SizedBox(height: 24),
+                    _buildHandPatterns(context, stats),
+                    const SizedBox(height: 24),
+                    _buildRecentGames(context, stats, provider),
+                    const SizedBox(height: 24),
+                    _buildOpponents(context, stats),
                   ],
-                  _buildCharts(context, stats),
-                  const SizedBox(height: 24),
-                  _buildHandPatterns(context, stats),
-                  const SizedBox(height: 24),
-                  _buildRecentGames(context, stats, provider),
-                  const SizedBox(height: 24),
-                  _buildOpponents(context, stats),
                 ],
-              ],
-            ),
-          );
-        },
+              ),
+            );
+          },
+        ),
       ),
     );
   }
@@ -970,7 +975,10 @@ class _PlayerStatsScreenState extends State<PlayerStatsScreen> {
                           ),
                           Text(
                             best.recordedTai == null ? '台數' : '記錄台數',
-                            style: const TextStyle(fontSize: 12, color: Colors.grey),
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: Colors.grey,
+                            ),
                           ),
                         ],
                       ),
@@ -1302,7 +1310,7 @@ class _PlayerStatsScreenState extends State<PlayerStatsScreen> {
 
                     if (sheetContext.mounted) Navigator.pop(sheetContext);
 
-                    if (base64Data == null) return;
+                    if (base64Data == null || !context.mounted) return;
                     await _handlePhotoSelectedBase64(
                       context,
                       provider,
@@ -1320,7 +1328,7 @@ class _PlayerStatsScreenState extends State<PlayerStatsScreen> {
 
                     if (sheetContext.mounted) Navigator.pop(sheetContext);
 
-                    if (base64Data == null) return;
+                    if (base64Data == null || !context.mounted) return;
                     await _handlePhotoSelectedBase64(
                       context,
                       provider,
@@ -1339,7 +1347,7 @@ class _PlayerStatsScreenState extends State<PlayerStatsScreen> {
 
                     if (sheetContext.mounted) Navigator.pop(sheetContext);
 
-                    if (base64Data == null) return;
+                    if (base64Data == null || !context.mounted) return;
                     await _handlePhotoSelectedBase64(
                       context,
                       provider,
@@ -1397,41 +1405,6 @@ class _PlayerStatsScreenState extends State<PlayerStatsScreen> {
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(const SnackBar(content: Text('頭像已更新')));
-    }
-  }
-
-  Future<void> _handleAccountAvatarSelectedBase64(
-    BuildContext context,
-    GameProvider provider,
-    String base64Data,
-  ) async {
-    if (context.mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('上傳帳號頭像中...')));
-    }
-
-    final url = await AvatarService.uploadAccountAvatarFromBase64(base64Data);
-    if (url == null) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('上傳失敗，請重試')));
-      }
-      return;
-    }
-
-    await provider.updatePlayerProfile(
-      _currentProfile.id,
-      avatarType: AvatarType.accountAvatar,
-    );
-
-    _refreshProfile();
-
-    if (context.mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('帳號頭像已上傳並套用')));
     }
   }
 }

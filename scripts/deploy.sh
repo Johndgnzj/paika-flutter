@@ -1,27 +1,12 @@
-#!/bin/bash
-# Paika 自動部署腳本
-
-nvm use 22.14.0
-
-set -e
-
-echo "🀄 開始部署 Paika..."
-
-# 1. 清理舊檔案
-echo "🧹 清理舊檔案..."
-flutter clean
-
-# 2. 安裝依賴
-echo "📦 安裝依賴..."
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+channel="${1:-preview-$(date -u +%Y%m%dT%H%M%SZ)}"
+if [[ ! "$channel" =~ ^preview-[A-Za-z0-9-]+$ ]]; then
+  echo 'Only preview-* channels are allowed. Use hosting_release.py for reviewed production changes.' >&2
+  exit 1
+fi
+python3 scripts/release_checkpoint.py --label before-preview
 flutter pub get
-
-# 3. 編譯 Web 版本
-echo "🔨 編譯 Web 版本..."
 flutter build web --release
-
-# 4. 部署到 Firebase
-echo "🚀 部署到 Firebase..."
-firebase deploy --only hosting
-
-echo "✅ 部署完成！"
-echo "🌐 網址：https://paika.web.app"
+firebase hosting:channel:deploy "$channel" --project paika-13250 --expires 7d

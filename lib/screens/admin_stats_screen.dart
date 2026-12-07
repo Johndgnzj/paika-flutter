@@ -11,6 +11,7 @@ import '../services/admin_service.dart';
 import '../services/calculation_service.dart';
 import '../services/stats_service.dart';
 import '../widgets/player_avatar.dart';
+import 'admin_access_screen.dart';
 
 /// 管理員入口；持續監聽權限狀態，不能靠直接路由繞過。
 class AdminStatsScreen extends StatefulWidget {
@@ -154,7 +155,22 @@ class _AdminStatsScreenState extends State<AdminStatsScreen> {
   Widget build(BuildContext context) {
     final service = _service;
     return Scaffold(
-      appBar: AppBar(title: const Text('管理員戰績查詢')),
+      appBar: AppBar(
+        title: const Text('管理員戰績查詢'),
+        actions: [
+          if (service?.isAdmin == true)
+            IconButton(
+              icon: const Icon(Icons.tune),
+              tooltip: '功能授權設定',
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (_) => const AdminAccessScreen(),
+                ),
+              ),
+            ),
+        ],
+      ),
       body: service == null || service.isChecking
           ? const Center(child: CircularProgressIndicator())
           : !service.isAdmin
@@ -282,10 +298,22 @@ class _AdminStatsScreenState extends State<AdminStatsScreen> {
                   child: ListTile(
                     leading: const CircleAvatar(child: Icon(Icons.person)),
                     title: Text(user.label),
+                    trailing: IconButton(
+                      icon: const Icon(Icons.admin_panel_settings_outlined),
+                      tooltip: '調整功能授權',
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(
+                          builder: (_) => AdminAccessScreen(
+                            userId: user.uid,
+                            userLabel: user.label,
+                          ),
+                        ),
+                      ),
+                    ),
                     subtitle: user.email.isEmpty || user.email == user.label
                         ? null
                         : Text(user.email),
-                    trailing: const Icon(Icons.chevron_right),
                     onTap: () => Navigator.push(
                       context,
                       MaterialPageRoute<void>(

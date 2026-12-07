@@ -1,127 +1,34 @@
-# ✅ Paika 部署檢查清單
+# 牌咖部署檢查清單
 
-## 首次部署（需老闆操作）
+更新：2026-12-07。專案／Hosting site：`paika-13250`。
 
-### 1. Firebase 專案建立
-- [ ] 前往 https://console.firebase.google.com/
-- [ ] 建立專案，名稱：**paika**
-- [ ] 專案 ID 設為：**paika**（或可用的類似名稱）
-- [ ] 啟用 Firebase Hosting
+完整命令、限制與應變見 [授權改版發布與回復手冊](ROLLBACK_RUNBOOK_2026-12-07.md)。本檔取代舊版直接更新 live 與錯誤的 live→live 回滾範例。
 
-### 2. Firebase CLI 登入
-```bash
-firebase login
-```
-- [ ] 瀏覽器會自動開啟
-- [ ] 使用 Google 帳號登入
-- [ ] 授權 Firebase CLI
+## 發布前
 
-### 3. 連結專案
-```bash
-cd ~/Documents/vibe_projects/paika
-firebase use --add
-```
-- [ ] 選擇剛建立的 paika 專案
-- [ ] 設為預設專案
+- [ ] 原始碼 checkpoint 含未提交變更，校驗並能解壓，另存受控位置。
+- [ ] Flutter 回歸、Python 發布保護測試、Rules Emulator 全數通過。
+- [ ] 使用隔離 Firebase 測試專案驗證新舊版交錯、授權／相容模式、離線重連。
+- [ ] 保存實際線上 Rules、原 live Hosting version ID、發布版本來源與 CI／預覽驗收結果。
+- [ ] Firestore READY 備份 snapshot 在 24 小時內，至少再保留 7 天。
+- [ ] 同一份備份已還原到獨立 rollback-drill DB，資料核對有真實收據。
+- [ ] 管理員權限、緊急相容模式與正式發布／回復所需 IAM 已驗證。
+- [ ] 全域保持 legacy；既有帳號權益與混合版本驗收完成才另行開啟 enforced。
+- [ ] 原生另完成簽章、真機與高版號重發舊邏輯演練。
 
-### 4. 首次部署
-```bash
-./scripts/deploy.sh
-```
-- [ ] 等待編譯完成（約 20-30 秒）
-- [ ] 確認部署成功
-- [ ] 記錄部署網址（例如：https://paika.web.app）
+## 發布
 
-## 後續更新（Neo 可自動執行）
+main 自動部署及 `./scripts/deploy.sh` 只更新預覽站。**預覽仍連目前的 Firebase 配置，不隔離正式資料。**
 
-### 自動化更新流程
-```bash
-cd ~/Documents/vibe_projects/paika
-./scripts/deploy.sh
-```
+正式新版走 `scripts/hosting_release.py promote` 或手動 Hosting release workflow：先保留 live、核對備份與 Rules，再從審查過的不可變 version 切到 live。預設 dry-run；工具不部署 Firestore Rules、不回灌 DB。Rules 更新需先完成測試與保存實際線上規則，以獨立步驟發布相容版本。
 
-### 手動更新步驟
-1. [ ] 修改程式碼
-2. [ ] 測試功能
-3. [ ] 編譯：`flutter build web --release`
-4. [ ] 部署：`firebase deploy --only hosting`
+## 發布後／異常時
 
-## 驗證清單
+- [ ] 核對 receipt 的前後 Hosting version、rollback channel 與 Rules hash。
+- [ ] 登入／免註冊、開局、記分、續記、結算、歷史／玩家完整。
+- [ ] 管理員切換 legacy 可恢復功能；不同裝置重連後設定一致。
+- [ ] 出現分數、資料、登入或權限異常即停止擴大發布：先 legacy，再用 `hosting_release.py rollback` 回復保留的版本；保留新版期間資料。
+- [ ] Web 重新整理及原生重開／重連均核對；不可只看剛打開的預覽站。
+- [ ] 保存收據與來源；30 天內處理保留期限。原生使用較高版號重新發布舊邏輯，不要求解除安裝。
 
-### 部署後檢查
-- [ ] 網站可正常訪問
-- [ ] 首頁載入正常
-- [ ] 開始新局功能正常
-- [ ] 記分功能正常
-- [ ] 電子骰子功能正常
-- [ ] 本地儲存功能正常
-- [ ] 深色/淺色模式切換正常
-
-### 效能檢查
-- [ ] 首次載入時間 < 3 秒
-- [ ] 互動流暢無卡頓
-- [ ] 手機版顯示正常
-
-## 🔐 權限設定
-
-### Firebase 專案權限
-如果要讓 Neo 自動部署，需要：
-
-1. **選項 A：使用 Firebase Token（推薦）**
-   ```bash
-   firebase login:ci
-   ```
-   將產生的 token 提供給 Neo
-
-2. **選項 B：使用 Service Account**
-   - 在 Firebase Console 下載 service account key
-   - 設定環境變數
-
-3. **選項 C：手動部署**
-   - 老闆保留登入權限
-   - Neo 只編譯，老闆手動 deploy
-
-## 📊 監控設定
-
-### Firebase Console
-- [ ] 設定通知：部署成功/失敗
-- [ ] 啟用 Analytics（選用）
-- [ ] 設定用量警告
-
-## 🌐 自訂網域（選用）
-
-如果要使用自己的網域：
-- [ ] 購買網域（例如：paika.app）
-- [ ] 在 Firebase Console 設定自訂網域
-- [ ] 更新 DNS 記錄
-- [ ] 等待驗證完成（幾小時到 1 天）
-
-## 🔄 回滾計畫
-
-如果新版本有問題：
-```bash
-# 查看歷史版本
-firebase hosting:channel:list
-
-# 回滾到上一版本
-firebase hosting:clone paika:live paika:live --only-live
-```
-
-## 📝 完成狀態
-
-- [ ] Firebase 專案已建立
-- [ ] Firebase CLI 已登入
-- [ ] 專案已連結
-- [ ] 首次部署成功
-- [ ] 網址已記錄
-- [ ] Neo 已獲得部署權限（選用）
-
----
-
-**當前專案資訊**
-- 專案名稱：Paika（牌咖）
-- 專案路徑：`~/Documents/vibe_projects/paika/`
-- 編譯產物：`build/web/`
-- 部署腳本：`./scripts/deploy.sh`
-
-**第一次部署請依照順序執行，完成後 Neo 可接手後續更新！** 🚀
+目前以上雲端與真機核對尚未完成；本機測試通過不代表已勾選。
