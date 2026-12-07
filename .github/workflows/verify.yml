@@ -36,6 +36,10 @@ jobs:
         run: >-
           firebase emulators:exec --only firestore --project demo-paika-access
           --config firebase.emulator.json "python3 scripts/test_firestore_rules.py"
+      - name: Verify manual-grant compatibility bridge
+        run: >-
+          firebase emulators:exec --only firestore --project demo-paika-access
+          --config firebase.compat.emulator.json "python3 scripts/test_firestore_compat_rules.py"
       - name: Show emulator diagnostics on failure
         if: failure()
         run: tail -n 180 firestore-debug.log
