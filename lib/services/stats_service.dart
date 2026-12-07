@@ -161,6 +161,7 @@ class StatsService {
     DateTime? customEnd,
     DateTime? now,
     String Function(Player player)? opponentKeyOf,
+    List<HandPattern> customPatterns = const [],
   }) {
     // 對手識別：預設用 profileId（userId），沒有才退回名稱。
     // 呼叫端可傳入反查本帳號玩家檔案的函式，讓跨帳號牌局的同一人也能合併。
@@ -239,6 +240,18 @@ class StatsService {
     // 由新到舊處理，讓對手名稱等取最新的資料
     relevantGames.sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
+    final customCatalog = <String, HandPattern>{
+      for (final pattern in customPatterns)
+        if (!pattern.isSystem) pattern.id: pattern,
+    };
+    for (final game in relevantGames) {
+      for (final pattern in game.settings.customPatterns) {
+        if (!pattern.isSystem) {
+          customCatalog.putIfAbsent(pattern.id, () => pattern);
+        }
+      }
+    }
+
     if (relevantGames.isEmpty) {
       return PlayerStats(
         totalGames: 0,
@@ -257,6 +270,16 @@ class StatsService {
         taiDistribution: {},
         opponents: [],
         recentGames: [],
+        handPatternStats: customCatalog.values
+            .map(
+              (pattern) => HandPatternStat(
+                id: pattern.id,
+                name: pattern.name,
+                referenceTai: pattern.referenceTai,
+                count: 0,
+              ),
+            )
+            .toList(),
       );
     }
 
@@ -373,18 +396,14 @@ class StatsService {
         }
 
         // 特殊牌型統計（僅計入本人為贏家的局）
-        List<String> myPatternIds = const [];
-        if (round.winnerId == playerId &&
-            (round.type == RoundType.win || round.type == RoundType.selfDraw)) {
-          myPatternIds = round.handPatternIds;
-        } else if (round.type == RoundType.multiWin &&
-            round.winnerIds.contains(playerId)) {
-          myPatternIds =
-              round.winnerHandPatterns[playerId] ?? round.handPatternIds;
-        }
+        final myPatternIds = round.patternIdsForWinner(playerId);
         for (final pid in myPatternIds) {
           final acc = patternMap.putIfAbsent(pid, () {
-            final hp = _resolveHandPattern(pid, game.settings.customPatterns);
+            final hp = HandPattern.resolve(
+              pid,
+              game.settings.customPatterns,
+              fallbackPatterns: customPatterns,
+            );
             return _PatternAccumulator(
               id: pid,
               name: hp.name,
@@ -460,6 +479,16 @@ class StatsService {
     gameSummaries.sort((a, b) => b.date.compareTo(a.date));
 
     // 特殊牌型統計（依次數降序，次數相同時依參考台數降序）
+    for (final pattern in customCatalog.values) {
+      patternMap.putIfAbsent(
+        pattern.id,
+        () => _PatternAccumulator(
+          id: pattern.id,
+          name: pattern.name,
+          referenceTai: pattern.referenceTai,
+        ),
+      );
+    }
     final handPatternStats =
         patternMap.values
             .map(
@@ -519,17 +548,6 @@ class StatsService {
       if (p.id == playerId) return p;
     }
     return null;
-  }
-
-  /// 依 ID 解析牌型（系統 + 該局自訂）；找不到時以 ID 作為名稱、台數 0
-  static HandPattern _resolveHandPattern(
-    String id,
-    List<HandPattern> customPatterns,
-  ) {
-    for (final p in HandPattern.allPatterns(customPatterns)) {
-      if (p.id == id) return p;
-    }
-    return HandPattern(id: id, name: id, referenceTai: 0);
   }
 }
 

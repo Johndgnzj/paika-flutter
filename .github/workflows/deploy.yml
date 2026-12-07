@@ -48,6 +48,7 @@ jobs:
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}
           firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-          channelId: preview-${{ github.sha }}
+          # Keep the test URL stable so existing browser records remain available.
+          channelId: ${{ github.ref_name == 'release/access-control-preview-20261207' && 'preview-fc9c976a73fa220a29dfad715aad212908514837' || format('preview-{0}', github.sha) }}
           expires: 7d
           projectId: paika-13250

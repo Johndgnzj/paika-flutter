@@ -97,6 +97,7 @@ class _PlayerStatsScreenState extends State<PlayerStatsScreen> {
               customStart: _customRange?.start,
               customEnd: _customRange?.end,
               opponentKeyOf: provider.opponentKeyForPlayer,
+              customPatterns: provider.settings.customPatterns,
             );
 
             return SingleChildScrollView(
@@ -109,9 +110,13 @@ class _PlayerStatsScreenState extends State<PlayerStatsScreen> {
                   _buildTimeRangeSelector(),
                   const SizedBox(height: 24),
                   // 空狀態改為行內顯示，確保時間範圍選擇器一直可操作
-                  if (stats.totalGames == 0)
-                    _buildEmptyInRange()
-                  else ...[
+                  if (stats.totalGames == 0) ...[
+                    _buildEmptyInRange(),
+                    if (stats.handPatternStats.isNotEmpty) ...[
+                      const SizedBox(height: 24),
+                      _buildHandPatterns(context, stats),
+                    ],
+                  ] else ...[
                     _buildStatsCards(context, stats),
                     const SizedBox(height: 24),
                     _buildTaiInfo(context, stats),
@@ -705,6 +710,14 @@ class _PlayerStatsScreenState extends State<PlayerStatsScreen> {
           ],
         ),
         const SizedBox(height: 12),
+        if (patterns.any((p) => p.count == 0))
+          const Padding(
+            padding: EdgeInsets.only(bottom: 8),
+            child: Text(
+              '未達成的自訂牌型以 0 次顯示',
+              style: TextStyle(color: Colors.grey),
+            ),
+          ),
         if (patterns.isEmpty)
           Card(
             child: const Padding(

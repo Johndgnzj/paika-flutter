@@ -659,161 +659,169 @@ class _GameDetailScreenState extends State<GameDetailScreen> {
                         ),
                       ),
                     ),
-                    child: Row(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        // 左欄：局名 + 類型 + 莊家（字體 2×）
-                        SizedBox(
-                          width: 110,
-                          child: Column(
-                            children: [
-                              Text(
-                                round.windDisplay,
-                                style: const TextStyle(
-                                  fontSize: 22,
-                                  color: Colors.grey,
-                                ),
-                                textAlign: TextAlign.center,
-                              ),
-                              const SizedBox(height: 2),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                  vertical: 2,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: _getRoundColor(
-                                    round,
-                                  ).withValues(alpha: 0.15),
-                                  borderRadius: BorderRadius.circular(4),
-                                ),
-                                child: Text(
-                                  _getRoundTypeText(round),
-                                  style: TextStyle(
-                                    fontSize: 23,
-                                    fontWeight: FontWeight.bold,
-                                    color: _getRoundColor(round),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              if (consecutiveWins > 0)
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 6,
-                                    vertical: 1,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: Colors.orange.withValues(
-                                      alpha: 0.15,
-                                    ),
-                                    borderRadius: BorderRadius.circular(10),
-                                    border: Border.all(
-                                      color: Colors.orange.withValues(
-                                        alpha: 0.5,
-                                      ),
-                                    ),
-                                  ),
-                                  child: Text(
-                                    '連$consecutiveWins',
+                        Row(
+                          children: [
+                            // 左欄：局名 + 類型 + 莊家（字體 2×）
+                            SizedBox(
+                              width: 110,
+                              child: Column(
+                                children: [
+                                  Text(
+                                    round.windDisplay,
                                     style: const TextStyle(
-                                      fontSize: 12,
-                                      color: Colors.orange,
-                                      fontWeight: FontWeight.bold,
+                                      fontSize: 22,
+                                      color: Colors.grey,
                                     ),
+                                    textAlign: TextAlign.center,
                                   ),
-                                ),
-                              // 牌型標籤
-                              ..._buildPatternTags(round),
-                              // 骰規標記
-                              if (round.diceMode != DiceRuleMode.none &&
-                                  round.diceFactor > 1)
-                                Container(
-                                  margin: const EdgeInsets.only(top: 2),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 6,
-                                    vertical: 1,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: Colors.purple.withValues(
-                                      alpha: 0.15,
-                                    ),
-                                    borderRadius: BorderRadius.circular(10),
-                                    border: Border.all(
-                                      color: Colors.purple.withValues(
-                                        alpha: 0.5,
-                                      ),
-                                    ),
-                                  ),
-                                  child: Text(
-                                    '🎲×${round.diceFactor}${round.diceMode == DiceRuleMode.total ? '整' : '台'}',
-                                    style: const TextStyle(
-                                      fontSize: 11,
-                                      color: Colors.purple,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                        // 四欄：玩家分數
-                        ...game.players.map((player) {
-                          final change = round.scoreChanges[player.id] ?? 0;
-                          final isDealer = player.id == dealer.id;
-                          return Expanded(
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  change == 0
-                                      ? '-'
-                                      : CalculationService.formatScore(change),
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: change != 0
-                                        ? FontWeight.bold
-                                        : FontWeight.normal,
-                                    color: change > 0
-                                        ? Colors.green
-                                        : change < 0
-                                        ? Colors.red
-                                        : Colors.grey,
-                                  ),
-                                ),
-                                if (isDealer)
+                                  const SizedBox(height: 2),
                                   Container(
-                                    margin: const EdgeInsets.only(top: 2),
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 6,
-                                      vertical: 1,
+                                      vertical: 2,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: Colors.amber.withValues(
-                                        alpha: 0.2,
+                                      color: _getRoundColor(
+                                        round,
+                                      ).withValues(alpha: 0.15),
+                                      borderRadius: BorderRadius.circular(4),
+                                    ),
+                                    child: Text(
+                                      _getRoundTypeText(round),
+                                      style: TextStyle(
+                                        fontSize: 23,
+                                        fontWeight: FontWeight.bold,
+                                        color: _getRoundColor(round),
                                       ),
-                                      borderRadius: BorderRadius.circular(10),
-                                      border: Border.all(
-                                        color: Colors.amber.withValues(
-                                          alpha: 0.6,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  if (consecutiveWins > 0)
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 6,
+                                        vertical: 1,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: Colors.orange.withValues(
+                                          alpha: 0.15,
+                                        ),
+                                        borderRadius: BorderRadius.circular(10),
+                                        border: Border.all(
+                                          color: Colors.orange.withValues(
+                                            alpha: 0.5,
+                                          ),
+                                        ),
+                                      ),
+                                      child: Text(
+                                        '連$consecutiveWins',
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          color: Colors.orange,
+                                          fontWeight: FontWeight.bold,
                                         ),
                                       ),
                                     ),
-                                    child: const Text(
-                                      '莊家',
-                                      style: TextStyle(
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.bold,
-                                        color: Colors.amber,
+                                  // 骰規標記
+                                  if (round.diceMode != DiceRuleMode.none &&
+                                      round.diceFactor > 1)
+                                    Container(
+                                      margin: const EdgeInsets.only(top: 2),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 6,
+                                        vertical: 1,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: Colors.purple.withValues(
+                                          alpha: 0.15,
+                                        ),
+                                        borderRadius: BorderRadius.circular(10),
+                                        border: Border.all(
+                                          color: Colors.purple.withValues(
+                                            alpha: 0.5,
+                                          ),
+                                        ),
+                                      ),
+                                      child: Text(
+                                        '🎲×${round.diceFactor}${round.diceMode == DiceRuleMode.total ? '整' : '台'}',
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          color: Colors.purple,
+                                          fontWeight: FontWeight.bold,
+                                        ),
                                       ),
                                     ),
-                                  )
-                                else
-                                  const SizedBox(height: 17), // 保持高度一致
-                              ],
+                                ],
+                              ),
                             ),
-                          );
-                        }),
+                            // 四欄：玩家分數
+                            ...game.players.map((player) {
+                              final change = round.scoreChanges[player.id] ?? 0;
+                              final isDealer = player.id == dealer.id;
+                              return Expanded(
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      change == 0
+                                          ? '-'
+                                          : CalculationService.formatScore(
+                                              change,
+                                            ),
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: change != 0
+                                            ? FontWeight.bold
+                                            : FontWeight.normal,
+                                        color: change > 0
+                                            ? Colors.green
+                                            : change < 0
+                                            ? Colors.red
+                                            : Colors.grey,
+                                      ),
+                                    ),
+                                    if (isDealer)
+                                      Container(
+                                        margin: const EdgeInsets.only(top: 2),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 6,
+                                          vertical: 1,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: Colors.amber.withValues(
+                                            alpha: 0.2,
+                                          ),
+                                          borderRadius: BorderRadius.circular(
+                                            10,
+                                          ),
+                                          border: Border.all(
+                                            color: Colors.amber.withValues(
+                                              alpha: 0.6,
+                                            ),
+                                          ),
+                                        ),
+                                        child: const Text(
+                                          '莊家',
+                                          style: TextStyle(
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.bold,
+                                            color: Colors.amber,
+                                          ),
+                                        ),
+                                      )
+                                    else
+                                      const SizedBox(height: 17), // 保持高度一致
+                                  ],
+                                ),
+                              );
+                            }),
+                          ],
+                        ),
+                        ..._buildPatternTags(round),
                       ],
                     ),
                   );
@@ -872,49 +880,57 @@ class _GameDetailScreenState extends State<GameDetailScreen> {
     );
   }
 
-  /// 建立牌型標籤列表（用於局數詳情左欄）
+  /// Show recorded patterns below the scores, with each winner identified.
   List<Widget> _buildPatternTags(Round round) {
-    final customPatterns = game.settings.customPatterns;
-    final List<String> ids;
-
-    // win/selfDraw 用 handPatternIds；multiWin 合併所有贏家的牌型
-    if (round.type == RoundType.multiWin) {
-      ids = round.winnerHandPatterns.values.expand((l) => l).toSet().toList();
-    } else {
-      ids = round.handPatternIds;
+    final fallback = context.read<GameProvider>().settings.customPatterns;
+    final tags = <Widget>[];
+    final attributedIds = <String>{};
+    Widget tag(String id, {Player? winner}) {
+      final name = HandPattern.nameById(
+        id,
+        game.settings.customPatterns,
+        fallbackPatterns: fallback,
+      );
+      final scheme = Theme.of(context).colorScheme;
+      return Container(
+        key: ValueKey(
+          'round-pattern-${round.id}-${winner?.id ?? 'unknown'}-$id',
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+          color: scheme.secondaryContainer,
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Text(
+          '${winner?.name ?? '牌型'}：$name',
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: scheme.onSecondaryContainer,
+          ),
+        ),
+      );
     }
 
-    if (ids.isEmpty) return [];
-
+    for (final player in game.players) {
+      for (final id in round.patternIdsForWinner(player.id)) {
+        tags.add(tag(id, winner: player));
+        attributedIds.add(id);
+      }
+    }
+    // Preserve visible evidence even in an old record without a known winner.
+    final allIds = {
+      ...round.handPatternIds,
+      ...round.winnerHandPatterns.values.expand((ids) => ids),
+    };
+    for (final id in allIds.difference(attributedIds)) {
+      tags.add(tag(id));
+    }
+    if (tags.isEmpty) return [];
     return [
-      const SizedBox(height: 4),
-      Wrap(
-        spacing: 3,
-        runSpacing: 2,
-        alignment: WrapAlignment.center,
-        children: ids.map((id) {
-          final name = HandPattern.nameById(id, customPatterns);
-          return Container(
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-            decoration: BoxDecoration(
-              color: Colors.purple.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(4),
-              border: Border.all(color: Colors.purple.withValues(alpha: 0.35)),
-            ),
-            child: Builder(
-              builder: (ctx) {
-                final isDark = Theme.of(ctx).brightness == Brightness.dark;
-                return Text(
-                  name,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: isDark ? const Color(0xFFB8963E) : Colors.purple,
-                  ),
-                );
-              },
-            ),
-          );
-        }).toList(),
+      Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Wrap(spacing: 6, runSpacing: 4, children: tags),
       ),
     ];
   }
