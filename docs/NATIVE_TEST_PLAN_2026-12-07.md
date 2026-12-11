@@ -1,5 +1,7 @@
 # 牌咖 Android／iOS 原生上架測試計畫
 
+2026-12-11 優先順序更新：維持 Flutter，先完成 iPhone 真機安裝與完整驗收，再處理 Android。既有 iPad／Android 平板案例保留，尚未執行者不視為通過；此次檢查與阻擋見 [iPhone 優先實測紀錄](IPHONE_VALIDATION_2026-12-11.md)。
+
 規劃日期：2026-12-07（Asia/Taipei）  
 檢視版本：3.4.3+1／commit de77504。真正執行時另記候選版 commit、build number 與檔案雜湊。  
 狀態：已完成測試規劃，並開始修正與補功能。原生打包已嘗試，但依賴下載受阻，尚未成功產出安裝包；**真機與 IAP 交易尚未測試**。軟體測試與最新開發進度見[實作紀錄](RELEASE_IMPLEMENTATION_2026-12-07.md)。  
