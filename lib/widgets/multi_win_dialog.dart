@@ -5,6 +5,7 @@ import '../models/hand_pattern.dart';
 import '../models/player.dart';
 import '../providers/game_provider.dart';
 import '../services/calculation_service.dart';
+import '../utils/constants.dart';
 import 'player_avatar.dart';
 
 /// 一炮多響對話框
@@ -52,7 +53,7 @@ class _MultiWinDialogState extends State<MultiWinDialog> {
                   const Icon(Icons.whatshot, color: Colors.orange, size: 28),
                   const SizedBox(width: 8),
                   const Text(
-                    '💥 一炮多響',
+                    '💥 ${AppConstants.multiWinLabel}',
                     style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
                   ),
                   const Spacer(),

@@ -10,6 +10,7 @@ import '../services/export_service.dart';
 import '../services/firestore_service.dart';
 import '../services/sound_service.dart';
 import '../utils/legal_texts.dart';
+import '../utils/constants.dart';
 import '../widgets/animation_helpers.dart';
 import '../widgets/player_avatar.dart';
 import 'custom_patterns_screen.dart';
@@ -391,7 +392,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final effects = [
       ('6台以上', SoundEffects.highTai),
       ('莊家連莊', SoundEffects.dealerCons),
-      ('一炮多響', SoundEffects.multiWin),
+      (AppConstants.multiWinLabel, SoundEffects.multiWin),
       ('自摸', SoundEffects.selfDraw),
       ('胡牌', SoundEffects.win),
       ('流局', SoundEffects.draw),

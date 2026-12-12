@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../utils/constants.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../providers/game_provider.dart';
@@ -959,7 +960,7 @@ class _GameDetailScreenState extends State<GameDetailScreen> {
       case RoundType.falseWin:
         return '詐胡';
       case RoundType.multiWin:
-        return '一炮多響';
+        return AppConstants.multiWinLabel;
       case RoundType.draw:
         return '流局';
     }

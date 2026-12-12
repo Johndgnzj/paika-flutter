@@ -5,7 +5,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:paika/models/player.dart';
 import 'package:paika/providers/game_provider.dart';
 import 'package:paika/screens/game_play_screen.dart';
+import 'package:paika/utils/table_layout.dart';
 import 'package:paika/widgets/multi_win_dialog.dart';
+import 'package:paika/widgets/quick_score_dialog.dart';
 import 'package:paika/widgets/swap_position_dialog.dart';
 import 'package:provider/provider.dart';
 
@@ -68,7 +70,10 @@ Future<GameProvider> showGame(
 }
 
 Finder centerControl(String label) =>
-    find.ancestor(of: find.text(label), matching: find.byType(Container)).first;
+    find.byKey(ValueKey('table-action-$label'));
+
+Finder seatCard(String name) =>
+    find.ancestor(of: find.text(name), matching: find.byType(Card));
 
 void main() {
   testWidgets('換位儲存中重複確認只提交一次', (tester) async {
@@ -106,6 +111,10 @@ void main() {
     (Size(320, 556), EdgeInsets.zero, 1.0),
     (Size(768, 1024), EdgeInsets.only(bottom: 20), 1.0),
     (Size(812, 375), EdgeInsets.only(left: 24, right: 24, bottom: 21), 1.0),
+    (Size(874, 402), EdgeInsets.only(left: 62, right: 62, bottom: 21), 1.0),
+    (Size(932, 430), EdgeInsets.only(left: 59, right: 59, bottom: 21), 1.0),
+    (Size(568, 320), EdgeInsets.zero, 1.0),
+    (Size(960, 320), EdgeInsets.zero, 1.0),
     (Size(1024, 756), EdgeInsets.only(bottom: 20), 1.0),
     (Size(500, 400), EdgeInsets.zero, 1.0),
     (Size(812, 375), EdgeInsets.only(bottom: 21), 2.0),
@@ -141,6 +150,39 @@ void main() {
         closeTo(tableCenterY - initial[1].bottom, 0.5),
       );
 
+      if (size.width > size.height && size.shortestSide < 600) {
+        // 實際卡面等大，且順序為左、上、下、右。
+        final ordered = [
+          'Charlie',
+          'Bob',
+          'Diana',
+          'Alice',
+        ].map((name) => tester.getRect(seatCard(name))).toList();
+        for (final card in ordered) {
+          expect(card.width, closeTo(ordered.first.width, 0.1));
+          expect(card.height, closeTo(ordered.first.height, 0.1));
+        }
+        for (var i = 0; i < ordered.length - 1; i++) {
+          expect(ordered[i].right, lessThan(ordered[i + 1].left));
+        }
+        expect(ordered[1].top, lessThan(ordered[0].top));
+        expect(ordered[2].bottom, greaterThan(ordered[3].bottom));
+        for (final slot in [TableSlot.top, TableSlot.bottom]) {
+          final rect = tester.getRect(
+            find.byWidgetPredicate((w) => w is LayoutId && w.id == slot),
+          );
+          expect(
+            slot == TableSlot.top ? rect.top : rect.bottom,
+            closeTo(
+              slot == TableSlot.top
+                  ? bounds.top + TableLayout.minMargin + 0.5
+                  : bounds.bottom - TableLayout.minMargin - 0.5,
+              0.1,
+            ),
+          );
+        }
+      }
+
       // 一炮多響後「上一局」小卡最高（兩位贏家＋放槍者），也不能遮住座位或按鈕
       await provider.recordMultiWin(
         winnerIds: ['Bob', 'Charlie'],
@@ -152,9 +194,17 @@ void main() {
       final cards = cardRects();
       final controls = [
         '流局',
-        '一炮多響',
-        '數位骰子',
+        '擲骰',
+        '多響',
       ].map((label) => tester.getRect(centerControl(label)));
+      final controlRects = controls.toList();
+      if (size.width > size.height && size.shortestSide < 600) {
+        expect(controlRects[0].bottom, lessThan(controlRects[1].top));
+        expect(controlRects[1].bottom, lessThan(controlRects[2].top));
+        for (final control in controlRects) {
+          expect(control.center.dx, closeTo(bounds.center.dx, 0.5));
+        }
+      }
       final lastRound = tester.getRect(
         find
             .ancestor(of: find.text('上一局'), matching: find.byType(Container))
@@ -162,7 +212,7 @@ void main() {
       );
 
       expect(cards, hasLength(4));
-      final elements = [...cards, ...controls, lastRound];
+      final elements = [...cards, ...controlRects, lastRound];
       for (var i = 0; i < elements.length; i++) {
         final rect = elements[i];
         expect(
@@ -226,11 +276,53 @@ void main() {
     expect(gray, isNot(dealerCard.color));
   });
 
-  testWidgets('橫向加大文字時仍能點擊一炮多響', (tester) async {
+  testWidgets('橫向加大文字時仍能點擊多響', (tester) async {
     await showGame(tester, size: const Size(812, 375), textScale: 2);
-    await tester.tap(centerControl('一炮多響'));
+    await tester.tap(centerControl('多響'));
     await tester.pumpAndSettle();
     expect(find.byType(MultiWinDialog), findsOneWidget);
+  });
+
+  testWidgets('手機橫向四家等大且每張卡可開啟正確玩家的記分視窗', (tester) async {
+    await showGame(
+      tester,
+      size: const Size(874, 402),
+      padding: const EdgeInsets.only(left: 62, right: 62, bottom: 21),
+    );
+    for (final name in ['Charlie', 'Bob', 'Diana', 'Alice']) {
+      await tester.tap(seatCard(name));
+      await tester.pumpAndSettle();
+      final dialog = find.byType(QuickScoreDialog);
+      expect(dialog, findsOneWidget);
+      expect(
+        find.descendant(of: dialog, matching: find.text(name)),
+        findsOneWidget,
+      );
+      await tester.tap(
+        find.descendant(of: dialog, matching: find.byIcon(Icons.close)),
+      );
+      await tester.pumpAndSettle();
+    }
+  });
+
+  testWidgets('直向與平板也使用流局、擲骰、多響的順序及兩字名稱', (tester) async {
+    for (final size in [const Size(390, 844), const Size(1024, 768)]) {
+      await showGame(tester, size: size);
+      final buttons = [
+        '流局',
+        '擲骰',
+        '多響',
+      ].map((label) => tester.getRect(centerControl(label))).toList();
+      if (size.width < size.height) {
+        expect(buttons[0].bottom, lessThan(buttons[1].top));
+        expect(buttons[1].bottom, lessThan(buttons[2].top));
+      } else {
+        expect(buttons[0].right, lessThan(buttons[1].left));
+        expect(buttons[1].right, lessThan(buttons[2].left));
+      }
+      expect(find.text('數位骰子'), findsNothing);
+      expect(find.text('一炮多響'), findsNothing);
+    }
   });
 
   for (final startJiang in [false, true]) {

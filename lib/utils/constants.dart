@@ -2,6 +2,11 @@ import 'package:flutter/material.dart';
 
 /// 應用常數
 class AppConstants {
+  // 牌桌操作名稱：各平台、對話框與說明共用。
+  static const String drawLabel = '流局';
+  static const String diceLabel = '擲骰';
+  static const String multiWinLabel = '多響';
+
   // 可選的玩家 emoji（共 32 個）
   // 第一排：十二生肖
   // 第二排：原有動物

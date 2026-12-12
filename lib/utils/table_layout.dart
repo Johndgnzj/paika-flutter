@@ -7,6 +7,10 @@ enum TableSlot { right, top, left, bottom, controls, lastRound }
 /// 先量測中央按鈕，再把四張座位卡限制在互不相交的區域。
 /// 每個子元件以 FittedBox 在可用空間不足時等比縮小。
 class TableLayout extends MultiChildLayoutDelegate {
+  TableLayout({this.phoneLandscape = false});
+
+  final bool phoneLandscape;
+
   static const double minMargin = 6;
   static const double maxCardWidth = 150;
   static const double cardMargin = 4;
@@ -21,8 +25,14 @@ class TableLayout extends MultiChildLayoutDelegate {
   static double textScaleFor(double scaleFactor) =>
       math.max(1, 1.2 - scaleFactor * 0.3);
 
+  static double phoneCardHeightFor(double cardWidth) => cardWidth * 212 / 150;
+
   @override
   void performLayout(Size size) {
+    if (phoneLandscape) {
+      _layoutPhoneLandscape(size);
+      return;
+    }
     final center = size.center(Offset.zero);
     final landscape = size.width > size.height;
     final controlsSize = layoutChild(
@@ -144,6 +154,86 @@ class TableLayout extends MultiChildLayoutDelegate {
     }
   }
 
+  /// 手機橫向依左、上、下、右排列；中央獨立保留按鈕欄。
+  /// 四家使用完全相同的卡片尺寸，上下貼邊，左右維持垂直置中。
+  void _layoutPhoneLandscape(Size size) {
+    final controlsSize = layoutChild(
+      TableSlot.controls,
+      BoxConstraints(
+        maxWidth: math.min(128, size.width * 0.2),
+        maxHeight: math.max(0, size.height - 2 * minMargin),
+      ),
+    );
+    final controls = Rect.fromCenter(
+      center: size.center(Offset.zero),
+      width: controlsSize.width,
+      height: controlsSize.height,
+    );
+    positionChild(TableSlot.controls, controls.topLeft);
+
+    final cardWidth = cardWidthFor(size.width);
+    final preferredSize = Size(
+      cardWidth + 2 * cardMargin,
+      phoneCardHeightFor(cardWidth) + 2 * cardMargin,
+    );
+    final availableWidth = math.max(
+      0.0,
+      (size.width - 2 * minMargin - controls.width - 4 * gap) / 4,
+    );
+    final scale = math.min(
+      1.0,
+      math.min(
+        availableWidth / preferredSize.width,
+        math.max(0, size.height - 2 * minMargin) / preferredSize.height,
+      ),
+    );
+    final cardSize = preferredSize * scale;
+    final groupWidth = 4 * cardSize.width + controls.width + 4 * gap;
+    final startX = (size.width - groupWidth) / 2;
+    final middleY = (size.height - cardSize.height) / 2;
+    final positions = {
+      TableSlot.left: Offset(startX, middleY),
+      TableSlot.top: Offset(startX + cardSize.width + gap, minMargin),
+      TableSlot.bottom: Offset(
+        controls.right + gap,
+        size.height - minMargin - cardSize.height,
+      ),
+      TableSlot.right: Offset(
+        controls.right + cardSize.width + 2 * gap,
+        middleY,
+      ),
+    };
+    for (final entry in positions.entries) {
+      layoutChild(entry.key, BoxConstraints.tight(cardSize));
+      positionChild(entry.key, entry.value);
+    }
+
+    if (hasChild(TableSlot.lastRound)) {
+      final region = lastRoundRegion(size, [
+        controls,
+        positions[TableSlot.top]! & cardSize,
+        positions[TableSlot.bottom]! & cardSize,
+        positions[TableSlot.left]! & cardSize,
+        positions[TableSlot.right]! & cardSize,
+      ]);
+      final badge = layoutChild(
+        TableSlot.lastRound,
+        BoxConstraints.loose(region.size),
+      );
+      positionChild(
+        TableSlot.lastRound,
+        Offset(
+          region.center.dx >= size.width / 2
+              ? region.right - badge.width
+              : region.left,
+          region.center.dy > size.height / 2
+              ? region.bottom - badge.height
+              : region.top,
+        ),
+      );
+    }
+  }
+
   /// 「上一局」小卡最舒適的尺寸；可用區域比這小時小卡會等比縮小。
   static const Size lastRoundComfortSize = Size(80, 110);
 
@@ -181,6 +271,14 @@ class TableLayout extends MultiChildLayoutDelegate {
             bottom.left - g,
             h - m,
           ),
+          // 手機橫向的中央欄不放座位，可用按鈕上／下方的空間。
+          Rect.fromLTRB(controls.left, m, controls.right, controls.top - g),
+          Rect.fromLTRB(
+            controls.left,
+            controls.bottom + g,
+            controls.right,
+            h - m,
+          ),
         ].where(
           (region) =>
               region.width > 0 &&
@@ -215,5 +313,6 @@ class TableLayout extends MultiChildLayoutDelegate {
       extent - math.min(extent * 0.45, 2 * (seatReserve + gap + minMargin));
 
   @override
-  bool shouldRelayout(covariant TableLayout oldDelegate) => false;
+  bool shouldRelayout(covariant TableLayout oldDelegate) =>
+      phoneLandscape != oldDelegate.phoneLandscape;
 }

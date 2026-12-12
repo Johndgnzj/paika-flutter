@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../utils/constants.dart';
 
 /// 使用手冊頁面
 class HelpScreen extends StatelessWidget {
@@ -53,10 +54,15 @@ class HelpScreen extends StatelessWidget {
                 '點擊畫面中央的「流局」按鈕即可。流局後莊家連莊，進入下一局。',
           ),
           _HelpSection(
+            icon: Icons.casino,
+            title: AppConstants.diceLabel,
+            content: '點擊畫面中央的「${AppConstants.diceLabel}」按鈕，會擲出三顆骰子，可用來決定開門方向或座位。',
+          ),
+          _HelpSection(
             icon: Icons.groups,
-            title: '一炮多響',
+            title: AppConstants.multiWinLabel,
             content: '當一位玩家放槍，多位玩家同時胡牌：\n\n'
-                '1. 點擊畫面中央的「一炮多響」按鈕。\n'
+                '1. 點擊畫面中央的「${AppConstants.multiWinLabel}」按鈕。\n'
                 '2. 選擇放槍的玩家（輸家）。\n'
                 '3. 勾選所有贏家。\n'
                 '4. 分別輸入每位贏家的台數。\n'
@@ -69,11 +75,6 @@ class HelpScreen extends StatelessWidget {
                 '1. 點擊右上角選單 → 「換位置」。\n'
                 '2. 依序點選要交換的兩位玩家。\n'
                 '3. 確認後位置互換。',
-          ),
-          _HelpSection(
-            icon: Icons.casino,
-            title: '骰子',
-            content: '點擊畫面中央的骰子圖示，會擲出三顆骰子，可用來決定開門方向或座位。',
           ),
           _HelpSection(
             icon: Icons.bar_chart,

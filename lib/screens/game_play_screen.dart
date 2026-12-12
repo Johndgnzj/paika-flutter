@@ -609,6 +609,9 @@ class _GamePlayScreenState extends State<GamePlayScreen>
         builder: (context, constraints) {
           final width = constraints.maxWidth;
           final landscape = width > constraints.maxHeight;
+          final phoneLandscape =
+              MediaQuery.sizeOf(context).shortestSide < 600 &&
+              MediaQuery.orientationOf(context) == Orientation.landscape;
           return Stack(
             children: [
               // 麻將桌背景
@@ -628,19 +631,23 @@ class _GamePlayScreenState extends State<GamePlayScreen>
               ),
 
               CustomMultiChildLayout(
-                delegate: TableLayout(),
+                delegate: TableLayout(phoneLandscape: phoneLandscape),
                 children: [
                   LayoutId(
                     id: TableSlot.controls,
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
-                      child: _buildCenterControls(width, landscape),
+                      child: _buildCenterControls(
+                        width,
+                        landscape && !phoneLandscape,
+                      ),
                     ),
                   ),
                   ..._buildPlayerPositions(
                     game,
                     scores,
                     TableLayout.cardWidthFor(width),
+                    equalCardHeight: phoneLandscape,
                   ),
                   // 上一局結果小卡：由 TableLayout 放在不遮住座位卡的角落
                   if (lastWinRound != null)
@@ -665,20 +672,20 @@ class _GamePlayScreenState extends State<GamePlayScreen>
     final buttons = [
       _buildCenterButton(
         icon: Icons.nature,
-        label: '流局',
+        label: AppConstants.drawLabel,
         onTap: _showDrawDialog,
         scale: scale,
       ),
       _buildCenterButton(
-        icon: Icons.whatshot,
-        label: '一炮多響',
-        onTap: _showMultiWinDialog,
+        icon: Icons.casino,
+        label: AppConstants.diceLabel,
+        onTap: _showDiceDialog,
         scale: scale,
       ),
       _buildCenterButton(
-        icon: Icons.casino,
-        label: '數位骰子',
-        onTap: _showDiceDialog,
+        icon: Icons.whatshot,
+        label: AppConstants.multiWinLabel,
+        onTap: _showMultiWinDialog,
         scale: scale,
       ),
     ];
@@ -693,8 +700,9 @@ class _GamePlayScreenState extends State<GamePlayScreen>
   List<Widget> _buildPlayerPositions(
     Game game,
     Map<String, int> scores,
-    double cardWidth,
-  ) {
+    double cardWidth, {
+    bool equalCardHeight = false,
+  }) {
     final players = game.players;
     const seats = [
       TableSlot.right,
@@ -721,6 +729,9 @@ class _GamePlayScreenState extends State<GamePlayScreen>
             consecutiveWins: isDealer ? game.consecutiveWins : 0,
             onTap: () => _showPlayerActionDialog(player),
             cardWidth: cardWidth,
+            cardHeight: equalCardHeight
+                ? TableLayout.phoneCardHeightFor(cardWidth)
+                : null,
           ),
         ),
       );
@@ -735,6 +746,7 @@ class _GamePlayScreenState extends State<GamePlayScreen>
     required int consecutiveWins,
     required VoidCallback onTap,
     required double cardWidth,
+    double? cardHeight,
   }) {
     final s = cardWidth / TableLayout.maxCardWidth;
     final textScale = TableLayout.textScaleFor(s);
@@ -764,84 +776,94 @@ class _GamePlayScreenState extends State<GamePlayScreen>
         ),
         child: Container(
           width: cardWidth,
+          height: cardHeight,
           padding: EdgeInsets.all(12 * s),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // 風位 + 莊家標示
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      AppConstants.windNames[windIndex],
-                      style: TextStyle(
-                        fontSize: 18 * s * textScale,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.blue,
-                      ),
-                    ),
-                    if (isDealer) ...[
-                      SizedBox(width: 6 * s),
-                      // 金底深字的標籤，淺色與深色主題都清楚
-                      Container(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: 6 * s,
-                          vertical: 1 * s,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppConstants.dealerColor,
-                          borderRadius: BorderRadius.circular(8 * s),
-                        ),
-                        child: Text(
-                          consecutiveWins > 0 ? '莊 連$consecutiveWins' : '莊',
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: SizedBox(
+              width: cardWidth - 24 * s,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // 風位 + 莊家標示
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          AppConstants.windNames[windIndex],
                           style: TextStyle(
-                            fontSize: 14 * s * textScale,
+                            fontSize: 18 * s * textScale,
                             fontWeight: FontWeight.bold,
-                            color: Colors.black87,
+                            color: Colors.blue,
                           ),
                         ),
+                        if (isDealer) ...[
+                          SizedBox(width: 6 * s),
+                          // 金底深字的標籤，淺色與深色主題都清楚
+                          Container(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: 6 * s,
+                              vertical: 1 * s,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppConstants.dealerColor,
+                              borderRadius: BorderRadius.circular(8 * s),
+                            ),
+                            child: Text(
+                              consecutiveWins > 0 ? '莊 連$consecutiveWins' : '莊',
+                              style: TextStyle(
+                                fontSize: 14 * s * textScale,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.black87,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+
+                  SizedBox(height: 8 * s),
+
+                  // 頭像（有上傳照片則顯示照片，否則顯示 emoji）
+                  PlayerGameAvatar(player: player, size: 46 * s * textScale),
+
+                  SizedBox(height: 4 * s),
+
+                  // 名稱
+                  Text(
+                    player.name,
+                    style: TextStyle(
+                      fontSize: 18 * s * textScale,
+                      fontWeight: FontWeight.w500,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+
+                  SizedBox(height: 8 * s),
+
+                  // 分數（動畫）
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: AnimatedScoreText(
+                      score: score,
+                      style: TextStyle(
+                        fontSize: 48 * s * textScale,
+                        fontWeight: FontWeight.bold,
+                        color: score > 0
+                            ? AppConstants.winColor
+                            : score < 0
+                            ? AppConstants.loseColor
+                            : null,
                       ),
-                    ],
-                  ],
-                ),
+                    ),
+                  ),
+                ],
               ),
-
-              SizedBox(height: 8 * s),
-
-              // 頭像（有上傳照片則顯示照片，否則顯示 emoji）
-              PlayerGameAvatar(player: player, size: 46 * s * textScale),
-
-              SizedBox(height: 4 * s),
-
-              // 名稱
-              Text(
-                player.name,
-                style: TextStyle(
-                  fontSize: 18 * s * textScale,
-                  fontWeight: FontWeight.w500,
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-
-              SizedBox(height: 8 * s),
-
-              // 分數（動畫）
-              AnimatedScoreText(
-                score: score,
-                style: TextStyle(
-                  fontSize: 48 * s * textScale,
-                  fontWeight: FontWeight.bold,
-                  color: score > 0
-                      ? AppConstants.winColor
-                      : score < 0
-                      ? AppConstants.loseColor
-                      : null,
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -858,6 +880,7 @@ class _GamePlayScreenState extends State<GamePlayScreen>
     final isDark = theme.brightness == Brightness.dark;
 
     return TapScaleWrapper(
+      key: ValueKey('table-action-$label'),
       onTap: onTap,
       child: Container(
         padding: EdgeInsets.symmetric(
@@ -1681,7 +1704,7 @@ class _DiceDialogState extends State<_DiceDialog>
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('🎲 電子骰子'),
+      title: const Text('🎲 ${AppConstants.diceLabel}'),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
