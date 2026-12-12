@@ -15,6 +15,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class TestAuth implements AuthService {
   @override
+  String get sessionAccountId => uid;
+  @override
   String get uid => 'stats-account';
 
   @override
@@ -201,7 +203,8 @@ void main() {
           rounds: [round(RoundType.win, winner: 'A', loser: 'B')],
         ),
       );
-      provider.onAuthChanged(auth);
+      await provider.onAuthChanged(auth);
+      provider.updateProAccess(true);
       while (provider.isLoading) {
         await Future<void>.delayed(Duration.zero);
       }
@@ -293,7 +296,8 @@ void main() {
           rounds: [round(RoundType.win, winner: 'A', loser: 'B')],
         ),
       );
-      provider.onAuthChanged(auth);
+      await provider.onAuthChanged(auth);
+      provider.updateProAccess(true);
       while (provider.isLoading) {
         await Future<void>.delayed(Duration.zero);
       }

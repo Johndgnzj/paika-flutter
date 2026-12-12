@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Mahjong Scorer</string>
+	<string>牌咖 Paika</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -26,6 +26,14 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>使用麥克風辨識您說出的玩家與台數，協助快速記分。</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>將語音轉成記分內容，辨識結果由您確認後才會記錄。</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>選擇照片作為您的帳號或玩家頭像。</string>
+	<key>NSCameraUsageDescription</key>
+	<string>拍攝照片作為您的玩家頭像。</string>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 	<key>UILaunchStoryboardName</key>

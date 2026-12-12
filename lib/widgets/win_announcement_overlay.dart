@@ -113,7 +113,7 @@ class _WinAnnouncementOverlayState extends State<WinAnnouncementOverlay>
     switch (widget.round.type) {
       case RoundType.selfDraw:  return '自摸';
       case RoundType.win:       return '胡牌';
-      case RoundType.multiWin:  return '一炮多響';
+      case RoundType.multiWin:  return AppConstants.multiWinLabel;
       case RoundType.falseWin:  return '詐胡';
       case RoundType.draw:      return '流局';
     }
@@ -226,7 +226,7 @@ class _WinAnnouncementOverlayState extends State<WinAnnouncementOverlay>
 
                 // ── 一炮多響：橫排顯示所有贏家 ──
                 if (_isMultiWin) ...[
-                  _chip('一炮多響 🎯', Colors.redAccent),
+                  _chip('${AppConstants.multiWinLabel} 🎯', Colors.redAccent),
                   if (_diceLabel() != null) ...[
                     const SizedBox(height: 6),
                     _chip(_diceLabel()!, Colors.purpleAccent),

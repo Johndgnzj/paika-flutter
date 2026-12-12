@@ -5,6 +5,7 @@ import 'providers/game_provider.dart';
 import 'services/admin_service.dart';
 import 'services/auth_service.dart';
 import 'services/firebase_init_service.dart';
+import 'services/pro_service.dart';
 import 'screens/admin_stats_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/auth_screen.dart';
@@ -12,7 +13,12 @@ import 'utils/theme.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await FirebaseInitService.initialize();
+  try {
+    await FirebaseInitService.initialize();
+  } catch (error) {
+    // A network/configuration failure must not prevent local score keeping.
+    debugPrint('帳號服務啟動失敗，本機免費記牌仍可使用。');
+  }
   runApp(const MahjongScorerApp());
 }
 
@@ -25,10 +31,13 @@ class MahjongScorerApp extends StatelessWidget {
       providers: [
         ChangeNotifierProvider(create: (_) => AuthService()..initialize()),
         ChangeNotifierProvider(create: (_) => AdminService()..initialize()),
-        ChangeNotifierProxyProvider<AuthService, GameProvider>(
+        ChangeNotifierProvider(create: (_) => ProService()..initialize()),
+        ChangeNotifierProxyProvider2<AuthService, ProService, GameProvider>(
           create: (_) => GameProvider(),
-          update: (_, authService, gameProvider) {
-            return gameProvider!..onAuthChanged(authService);
+          update: (_, authService, proService, gameProvider) {
+            return gameProvider!
+              ..onAuthChanged(authService)
+              ..updateFeatureAccess(proService.accessFor(authService.uid));
           },
         ),
       ],
@@ -54,7 +63,11 @@ class MahjongScorerApp extends StatelessWidget {
             routes: {
               AdminStatsScreen.routeName: (_) => const AdminStatsScreen(),
             },
-            home: authService.isLoggedIn
+            home: !authService.isReady
+                ? const Scaffold(
+                    body: Center(child: CircularProgressIndicator()),
+                  )
+                : authService.isLoggedIn || authService.isGuest
                 ? const HomeScreen()
                 : const AuthScreen(),
             debugShowCheckedModeBanner: false,

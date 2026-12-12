@@ -1,0 +1,67 @@
+name: Validate iPhone release build
+
+on:
+  push:
+    branches: [release/iphone-validation-20261211]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: iphone-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    uses: ./.github/workflows/verify.yml
+  iphone-build:
+    needs: verify
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      CI: 'true'
+      FLUTTER_SUPPRESS_ANALYTICS: 'true'
+      COCOAPODS_DISABLE_STATS: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.38.9'
+          channel: stable
+          cache: true
+      - name: Record build environment
+        shell: bash
+        run: |
+          mkdir -p build/iphone-validation
+          {
+            echo "Source commit: $GITHUB_SHA"
+            echo "Unsigned compilation only; device installation and testing are separate."
+            xcodebuild -version
+            xcrun --sdk iphoneos --show-sdk-version
+            flutter --version
+            pod --version
+            shasum -a 256 pubspec.lock
+          } > build/iphone-validation/environment.txt
+          cat build/iphone-validation/environment.txt
+      - name: Resolve locked Dart dependencies
+        run: flutter pub get --enforce-lockfile
+      - name: Compile unsigned iPhone Release
+        shell: bash
+        run: |
+          set -o pipefail
+          flutter build ios --release --no-codesign --no-pub 2>&1 | tee build/iphone-validation/build.log
+      - name: Preserve unsigned app and resolved native dependencies
+        shell: bash
+        run: |
+          ditto -c -k --sequesterRsrc --keepParent build/ios/iphoneos/Runner.app build/iphone-validation/Paika-unsigned.app.zip
+          cp ios/Podfile.lock build/iphone-validation/Podfile.lock
+          shasum -a 256 build/iphone-validation/Paika-unsigned.app.zip > build/iphone-validation/SHA256SUMS.txt
+          echo 'This unsigned app is not an installable IPA or a TestFlight release.' > build/iphone-validation/README.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: iphone-validation-${{ github.sha }}
+          path: build/iphone-validation/
+          retention-days: 14
+          if-no-files-found: error

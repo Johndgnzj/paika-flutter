@@ -1,25 +1,60 @@
+import 'dart:async';
+
+import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../models/access_policy.dart';
 
 /// Firebase Email/Password 帳號驗證服務
 class AuthService with ChangeNotifier {
-  final FirebaseAuth _auth = FirebaseAuth.instance;
+  static const _guestPreference = 'paika_guest_mode';
+  FirebaseAuth? get _availableAuth =>
+      Firebase.apps.isEmpty ? null : FirebaseAuth.instance;
+  FirebaseAuth get _auth =>
+      _availableAuth ?? (throw StateError('目前無法連線帳號服務，仍可使用免註冊記牌。'));
+  StreamSubscription<User?>? _subscription;
+  bool _isGuest = false;
+  bool _isReady = false;
+  bool _disposed = false;
 
-  User? get currentUser => _auth.currentUser;
-  bool get isLoggedIn => _auth.currentUser != null;
-  String? get uid => _auth.currentUser?.uid;
-  String? get displayName => _auth.currentUser?.displayName;
-  String? get email => _auth.currentUser?.email;
+  User? get currentUser => _availableAuth?.currentUser;
+  bool get isLoggedIn => currentUser != null;
+  bool get isGuest => !isLoggedIn && _isGuest;
+  bool get isReady => _isReady;
+  String? get sessionAccountId => isGuest ? AccessPolicy.guestAccountId : uid;
+  String? get uid => currentUser?.uid;
+  String? get displayName => currentUser?.displayName;
+  String? get email => currentUser?.email;
 
   /// 初始化：監聽 auth 狀態變化
   Future<void> initialize() async {
-    _auth.authStateChanges().listen((User? user) {
-      notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    _isGuest = prefs.getBool(_guestPreference) ?? false;
+    if (_disposed) return;
+    _subscription = _availableAuth?.authStateChanges().listen((User? user) {
+      if (user != null) _isGuest = false;
+      if (!_disposed) notifyListeners();
     });
+    _isReady = true;
+    notifyListeners();
+  }
+
+  Future<void> continueAsGuest() async {
+    if (isLoggedIn) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_guestPreference, true);
+    _isGuest = true;
+    if (!_disposed) notifyListeners();
   }
 
   /// 註冊新帳號
-  Future<User> register(String email, String password, String displayName) async {
+  Future<User> register(
+    String email,
+    String password,
+    String displayName,
+  ) async {
     try {
       final credential = await _auth.createUserWithEmailAndPassword(
         email: email.trim(),
@@ -50,8 +85,18 @@ class AuthService with ChangeNotifier {
 
   /// 登出
   Future<void> logout() async {
-    await _auth.signOut();
+    _isGuest = false;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_guestPreference, false);
+    await _availableAuth?.signOut();
     notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _subscription?.cancel();
+    super.dispose();
   }
 
   /// 修改顯示名稱

@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:csv/csv.dart' as csv_lib;
 import 'package:pdf/pdf.dart';
@@ -50,12 +51,7 @@ class ExportService {
 
     // 總計
     final scores = game.currentScores;
-    rows.add([
-      '',
-      '',
-      '總計',
-      ...game.players.map((p) => scores[p.id] ?? 0),
-    ]);
+    rows.add(['', '', '總計', ...game.players.map((p) => scores[p.id] ?? 0)]);
 
     return const csv_lib.CsvEncoder().convert(rows);
   }
@@ -89,7 +85,10 @@ class ExportService {
 
           // 牌局資訊
           pw.Paragraph(text: 'Date: ${dateFormat.format(game.createdAt)}'),
-          pw.Paragraph(text: 'Base: ${game.settings.baseScore} / Per Tai: ${game.settings.perTai}'),
+          pw.Paragraph(
+            text:
+                'Base: ${game.settings.baseScore} / Per Tai: ${game.settings.perTai}',
+          ),
           pw.Paragraph(text: 'Rounds: ${game.rounds.length}'),
           pw.SizedBox(height: 16),
 
@@ -114,12 +113,7 @@ class ExportService {
           // 局數明細
           pw.Header(level: 1, text: 'Round Details'),
           pw.TableHelper.fromTextArray(
-            headers: [
-              '#',
-              'Wind',
-              'Type',
-              ...game.players.map((p) => p.name),
-            ],
+            headers: ['#', 'Wind', 'Type', ...game.players.map((p) => p.name)],
             data: game.rounds.asMap().entries.map((entry) {
               final i = entry.key;
               final round = entry.value;
@@ -129,7 +123,9 @@ class ExportService {
                 _roundTypeText(round.type),
                 ...game.players.map((p) {
                   final change = round.scoreChanges[p.id] ?? 0;
-                  return change == 0 ? '-' : CalculationService.formatScore(change);
+                  return change == 0
+                      ? '-'
+                      : CalculationService.formatScore(change);
                 }),
               ];
             }).toList(),
@@ -142,15 +138,41 @@ class ExportService {
   }
 
   /// 分享文字內容
-  static Future<void> shareText(String content, String filename) async {
-    await SharePlus.instance.share(ShareParams(text: content, subject: filename));
+  static Rect shareOrigin(BuildContext context) {
+    final render = context.findRenderObject();
+    if (render is RenderBox && render.hasSize && !render.size.isEmpty) {
+      return render.localToGlobal(Offset.zero) & render.size;
+    }
+    return const Rect.fromLTWH(0, 0, 1, 1);
+  }
+
+  static Future<void> shareText(
+    String content,
+    String filename, {
+    required Rect origin,
+  }) async {
+    await shareFile(
+      Uint8List.fromList(utf8.encode(content)),
+      filename,
+      filename.endsWith('.csv') ? 'text/csv' : 'application/json',
+      origin: origin,
+    );
   }
 
   /// 分享檔案
-  static Future<void> shareFile(Uint8List bytes, String filename, String mimeType) async {
-    await SharePlus.instance.share(ShareParams(
-      files: [XFile.fromData(bytes, mimeType: mimeType, name: filename)],
-    ));
+  static Future<void> shareFile(
+    Uint8List bytes,
+    String filename,
+    String mimeType, {
+    required Rect origin,
+  }) async {
+    await SharePlus.instance.share(
+      ShareParams(
+        files: [XFile.fromData(bytes, mimeType: mimeType, name: filename)],
+        fileNameOverrides: [filename],
+        sharePositionOrigin: origin,
+      ),
+    );
   }
 
   static String _roundTypeText(RoundType type) {

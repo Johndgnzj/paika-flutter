@@ -5,6 +5,69 @@ service cloud.firestore {
       return request.auth != null && request.auth.token.admin == true;
     }
 
+    // Absent config preserves the previous application contract. Enabling the
+    // new policy is a separate, audited operation after mixed-version testing.
+    function legacyAccess() {
+      return !exists(/databases/$(database)/documents/config/accessControl)
+        || (get(/databases/$(database)/documents/config/accessControl).data.schemaVersion == 1
+          && get(/databases/$(database)/documents/config/accessControl).data.mode == 'legacy');
+    }
+
+    function hasFeature(feature) {
+      let config = get(/databases/$(database)/documents/config/accessControl).data;
+      let grant = get(/databases/$(database)/documents/users/$(request.auth.uid)/entitlements/pro).data;
+      return config.schemaVersion == 1 && config.mode == 'enforced'
+        && config.get('features', {}).get(feature, true) == true
+        && grant.get('revoked', false) != true
+        && grant.get('features', {}).get(feature, grant.get('active', false)) == true;
+    }
+
+    function canManagePlayers() {
+      return request.auth != null && (legacyAccess() || hasFeature('playerManagement'));
+    }
+
+    function validFeatures(features) {
+      return features is map
+        && features.keys().hasOnly(['playerManagement', 'statistics'])
+        && features.get('playerManagement', false) is bool
+        && features.get('statistics', false) is bool;
+    }
+
+    function auditedSave(target) {
+      let data = request.resource.data;
+      let audit = getAfter(/databases/$(database)/documents/accessAudit/$(data.auditId)).data;
+      return isAdmin() && data.schemaVersion == 1
+        && data.revision is int
+        && data.revision == (resource == null ? 0 : resource.data.get('revision', 0)) + 1
+        && data.updatedBy == request.auth.uid && data.updatedAt == request.time
+        && data.auditId is string && data.auditId.matches('^[A-Za-z0-9]{20}$')
+        && audit.actorUid == request.auth.uid && audit.at == request.time
+        && audit.target == target && audit.after == data
+        && audit.before == (resource == null ? {} : resource.data);
+    }
+
+    match /config/accessControl {
+      allow read: if request.auth != null;
+      allow create, update: if auditedSave('config/accessControl')
+        && request.resource.data.keys().hasOnly(['schemaVersion', 'mode', 'features',
+          'revision', 'updatedAt', 'updatedBy', 'auditId'])
+        && request.resource.data.mode in ['legacy', 'enforced']
+        && validFeatures(request.resource.data.features);
+      allow delete: if false;
+    }
+
+    match /accessAudit/{auditId} {
+      allow read: if isAdmin();
+      allow create: if isAdmin()
+        && request.resource.data.keys().hasOnly(['actorUid', 'at', 'target', 'reason', 'before', 'after'])
+        && request.resource.data.actorUid == request.auth.uid
+        && request.resource.data.at == request.time
+        && request.resource.data.reason is string
+        && request.resource.data.reason.size() > 0 && request.resource.data.reason.size() <= 200
+        && request.resource.data.before is map && request.resource.data.after is map;
+      allow update, delete: if false;
+    }
+
     // 預設拒絕所有
     match /{document=**} {
       allow read, write: if false;
@@ -21,6 +84,25 @@ service cloud.firestore {
     match /users/{userId} {
       function isOwner() {
         return request.auth != null && request.auth.uid == userId;
+      }
+
+      // Purchase verification runs on the trusted backend/Admin SDK only.
+      // A user cannot grant themselves Pro by editing their profile/settings.
+      match /entitlements/{entitlementId} {
+        allow read: if isOwner() || isAdmin();
+        allow create: if entitlementId == 'pro'
+          && auditedSave('users/' + userId + '/entitlements/pro')
+          && request.resource.data.keys().hasOnly(['schemaVersion', 'overrideSource', 'features',
+            'revision', 'updatedAt', 'updatedBy', 'auditId'])
+          && request.resource.data.overrideSource == 'manual'
+          && validFeatures(request.resource.data.features);
+        allow update: if entitlementId == 'pro'
+          && auditedSave('users/' + userId + '/entitlements/pro')
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'schemaVersion', 'overrideSource', 'features', 'revision', 'updatedAt', 'updatedBy', 'auditId'])
+          && request.resource.data.overrideSource == 'manual'
+          && validFeatures(request.resource.data.features);
+        allow delete: if false;
       }
 
       // 用戶 profile
@@ -44,13 +126,13 @@ service cloud.firestore {
         // 自己可讀；管理員唯讀；被連結的用戶也可讀（用於跨帳號 collectionGroup 查詢）
         allow read: if isOwner() || isAdmin()
           || (request.auth != null && resource.data.linkedAccountId == request.auth.uid);
-        allow create: if isOwner()
+        allow create: if isOwner() && canManagePlayers()
           && request.resource.data.keys().hasAll(['name', 'emoji'])
           && request.resource.data.name is string
           && request.resource.data.name.size() <= 50
           && request.resource.data.size() <= 15;
         // 自己可完整更新；被連結用戶只能將 linkedAccountId 設為自己的 uid（連結操作）
-        allow update: if (isOwner()
+        allow update: if (isOwner() && canManagePlayers()
             && request.resource.data.keys().hasAll(['name', 'emoji'])
             && request.resource.data.name is string
             && request.resource.data.name.size() <= 50
@@ -58,7 +140,7 @@ service cloud.firestore {
           || (request.auth != null
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['linkedAccountId'])
             && request.resource.data.linkedAccountId == request.auth.uid);
-        allow delete: if isOwner();
+        allow delete: if isOwner() && canManagePlayers();
       }
 
       // 牌局
@@ -75,7 +157,8 @@ service cloud.firestore {
 
       // 已存玩家
       match /savedPlayers/{doc} {
-        allow read, write: if isOwner()
+        allow read: if isOwner();
+        allow write: if isOwner() && canManagePlayers()
           && request.resource.data.size() <= 100;
       }
 

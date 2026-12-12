@@ -1,56 +1,57 @@
 /// 單局類型
 enum RoundType {
-  win,        // 胡牌（放槍）
-  selfDraw,   // 自摸
-  falseWin,   // 詐胡
-  multiWin,   // 一炮多響
-  draw,       // 流局
+  win, // 胡牌（放槍）
+  selfDraw, // 自摸
+  falseWin, // 詐胡
+  multiWin, // 一炮多響
+  draw, // 流局
 }
 
 /// 風位（保留 enum，用於向後相容）
 enum Wind {
-  east,   // 東
-  south,  // 南
-  west,   // 西
-  north,  // 北
+  east, // 東
+  south, // 南
+  west, // 西
+  north, // 北
 }
 
 /// 骰規（倍數規則）—— 只影響最終金額，不影響台數
 enum DiceRuleMode {
-  none,   // 未使用
-  total,  // 整體加倍：(底 + 台×每台) × N
-  tai,    // 台數加倍：底 + (台×每台 × N)
+  none, // 未使用
+  total, // 整體加倍：(底 + 台×每台) × N
+  tai, // 台數加倍：底 + (台×每台 × N)
 }
 
 /// 單局結果
 class Round {
   final String id;
   final DateTime timestamp;
-  final RoundType type;     // 類型
+  final RoundType type; // 類型
 
   // 勝負資訊（純事實，用 playerId）
-  final String? winnerId;   // 胡牌者 ID
+  final String? winnerId; // 胡牌者 ID
   final List<String> winnerIds; // 一炮多響時多個胡牌者
-  final String? loserId;    // 放槍者 ID（詐胡時也是輸家）
+  final String? loserId; // 放槍者 ID（詐胡時也是輸家）
 
   // 計分資訊
-  final int tai;            // 台數
-  final int flowers;        // 花牌台數
+  final int tai; // 台數
+  final int flowers; // 花牌台數
   final Map<String, int> scoreChanges; // 各玩家分數變化 {playerId: change}
 
   // ★ 狀態快照（用計數器追蹤遊戲進度）
-  final int dealerPassCount;  // 該局時的莊家輪轉計數器
-  final int dealerSeat;       // 該局的莊家座位 (0-3)
-  final int consecutiveWins;  // 該局的連莊數
-  final int jiangNumber;      // 該局的將號（實際值，不是計算）
+  final int dealerPassCount; // 該局時的莊家輪轉計數器
+  final int dealerSeat; // 該局的莊家座位 (0-3)
+  final int consecutiveWins; // 該局的連莊數
+  final int jiangNumber; // 該局的將號（實際值，不是計算）
   final int jiangStartDealerPassCount; // 該將的起始 dealerPassCount
-  final String? dealerId;     // 該局莊家的 playerId（舊資料為 null，需以座位反推）
+  final String? dealerId; // 該局莊家的 playerId（舊資料為 null，需以座位反推）
 
-  final String? notes;      // 備註
+  final String? notes; // 備註
 
   // ★ 牌型記錄
-  final List<String> handPatternIds;              // win/selfDraw 的牌型
-  final Map<String, List<String>> winnerHandPatterns; // multiWin 各贏家的牌型 {winnerId: [patternId]}
+  final List<String> handPatternIds; // win/selfDraw 的牌型
+  final Map<String, List<String>>
+  winnerHandPatterns; // multiWin 各贏家的牌型 {winnerId: [patternId]}
   final Map<String, int> winnerTaiMap; // multiWin 各贏家的台數（含花）{winnerId: tai}
 
   // ★ 骰規（倍數規則）—— 只影響金額，不影響台數
@@ -83,6 +84,19 @@ class Round {
 
   /// 計算實際台數（包含花牌）
   int get totalTai => tai + flowers;
+
+  /// A pattern belongs to its recorded winner, never to every multi-win player.
+  /// Older multi-win records may keep only the primary winner's shared field.
+  List<String> patternIdsForWinner(String playerId) {
+    if (type == RoundType.win || type == RoundType.selfDraw) {
+      return winnerId == playerId ? handPatternIds.toSet().toList() : [];
+    }
+    if (type != RoundType.multiWin || !winnerIds.contains(playerId)) return [];
+    final ids =
+        winnerHandPatterns[playerId] ??
+        (winnerIds.firstOrNull == playerId ? handPatternIds : const <String>[]);
+    return ids.toSet().toList();
+  }
 
   /// 舊的一炮多響只保存第一位贏家的原始台數。
   int? recordedMultiWinTai(String? winnerId) {
@@ -122,9 +136,11 @@ class Round {
       dealerPassCount = json['dealerPassCount'] as int;
       dealerSeat = json['dealerSeat'] as int;
       // 向後相容：如果沒有 jiangNumber，用公式推算
-      jiangNumber = json['jiangNumber'] as int? ?? ((dealerPassCount ~/ 16) + 1);
+      jiangNumber =
+          json['jiangNumber'] as int? ?? ((dealerPassCount ~/ 16) + 1);
       // 向後相容：如果沒有 jiangStartDealerPassCount，用公式推算
-      jiangStartDealerPassCount = json['jiangStartDealerPassCount'] as int? ?? ((jiangNumber - 1) * 16);
+      jiangStartDealerPassCount =
+          json['jiangStartDealerPassCount'] as int? ?? ((jiangNumber - 1) * 16);
     } else {
       // 舊格式：從 wind + dealerPos 近似推算
       final windIndex = json['wind'] as int? ?? 0;
@@ -152,13 +168,18 @@ class Round {
       jiangStartDealerPassCount: jiangStartDealerPassCount,
       dealerId: json['dealerId'] as String?,
       notes: json['notes'] as String?,
-      handPatternIds: (json['handPatternIds'] as List<dynamic>?)?.cast<String>() ?? [],
-      winnerHandPatterns: (json['winnerHandPatterns'] as Map<String, dynamic>?)?.map(
-        (k, v) => MapEntry(k, (v as List<dynamic>).cast<String>()),
-      ) ?? {},
-      winnerTaiMap: (json['winnerTaiMap'] as Map?)?.map(
-        (k, v) => MapEntry(k as String, (v as num).toInt()),
-      ) ?? {},
+      handPatternIds:
+          (json['handPatternIds'] as List<dynamic>?)?.cast<String>() ?? [],
+      winnerHandPatterns:
+          (json['winnerHandPatterns'] as Map<String, dynamic>?)?.map(
+            (k, v) => MapEntry(k, (v as List<dynamic>).cast<String>()),
+          ) ??
+          {},
+      winnerTaiMap:
+          (json['winnerTaiMap'] as Map?)?.map(
+            (k, v) => MapEntry(k as String, (v as num).toInt()),
+          ) ??
+          {},
       diceMode: _parseDiceMode(json['diceMode'] as int?),
       diceFactor: json['diceFactor'] as int? ?? 1,
     );

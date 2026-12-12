@@ -3,6 +3,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 import '../models/account_settings.dart';
+import '../models/access_policy.dart';
+import '../models/feature_access.dart';
 import '../models/game.dart';
 import '../models/game_event.dart';
 import '../models/jiang.dart';
@@ -31,7 +33,44 @@ class GameProvider with ChangeNotifier {
   bool _isLoading = true;
   String? _error;
   String? _currentAccountId;
-  String? _pendingSelfProfileName;  // 註冊時暫存，由 _initializeForAccount 統一建立
+  FeatureAccess _featureAccess = const FeatureAccess.loading();
+  int _sessionGeneration = 0;
+  bool _disposed = false;
+
+  bool get isGuest => AccessPolicy.isGuest(_currentAccountId);
+  bool get canManagePlayers => AccessPolicy.canManagePlayers(
+    accountId: _currentAccountId,
+    pro: _featureAccess.allows(ManagedFeature.playerManagement),
+  );
+  bool get canViewStatistics => AccessPolicy.canManagePlayers(
+    accountId: _currentAccountId,
+    pro: _featureAccess.allows(ManagedFeature.statistics),
+  );
+
+  void updateFeatureAccess(FeatureAccess access) {
+    if (_featureAccess.mode == access.mode &&
+        ManagedFeature.values.every(
+          (f) => _featureAccess.allows(f) == access.allows(f),
+        )) {
+      return;
+    }
+    _featureAccess = access;
+    notifyListeners();
+  }
+
+  void updateProAccess(bool enabled) {
+    updateFeatureAccess(
+      FeatureAccess.enforced({
+        for (final feature in ManagedFeature.values) feature: enabled,
+      }),
+    );
+  }
+
+  void _requirePlayerManagement() {
+    if (!canManagePlayers) throw StateError('玩家管理需解鎖牌咖 Pro');
+  }
+
+  String? _pendingSelfProfileName; // 註冊時暫存，由 _initializeForAccount 統一建立
 
   // Real-time Firestore 監聽器
   StreamSubscription<List<Game>>? _gamesSubscription;
@@ -45,6 +84,7 @@ class GameProvider with ChangeNotifier {
   final _uuid = const Uuid();
 
   Game? get currentGame => _currentGame;
+
   /// 在別人帳號中代表「我」的 profileId 集合（用於跨帳號場次統計）
   Set<String> get linkedProfileIds => Set<String>.from(_linkedProfileIds);
 
@@ -92,6 +132,7 @@ class GameProvider with ChangeNotifier {
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     return result;
   }
+
   GameSettings get settings => _settings;
   List<Player> get savedPlayers => _savedPlayers;
   ThemeMode get themeMode => _themeMode;
@@ -150,109 +191,130 @@ class GameProvider with ChangeNotifier {
   }
 
   /// 當 AuthService 狀態變化時呼叫
-  void onAuthChanged(AuthService authService) {
-    final newAccountId = authService.uid;
+  Future<void> onAuthChanged(AuthService authService) async {
+    final newAccountId = authService.sessionAccountId;
     if (newAccountId != _currentAccountId) {
+      _sessionGeneration++;
+      _cancelListeners();
+      StorageService.disableCloud();
+      _featureAccess = const FeatureAccess.loading();
+      _clearState();
       _currentAccountId = newAccountId;
-      if (newAccountId != null) {
-        _initializeForAccount(newAccountId);
+      if (AccessPolicy.isGuest(newAccountId)) {
+        await _initializeGuest();
+      } else if (newAccountId != null) {
+        await _initializeForAccount(newAccountId);
       } else {
         _clearState();
       }
     }
   }
 
+  /// Guests remain local, including when a previous account used cloud sync.
+  Future<void> _initializeGuest() async {
+    final generation = _sessionGeneration;
+    _isLoading = true;
+    notifyListeners();
+    try {
+      final id = AccessPolicy.guestAccountId;
+      final history = await StorageService.loadGames(accountId: id);
+      final current = await StorageService.loadCurrentGame(accountId: id);
+      final settings = await StorageService.loadSettings(accountId: id);
+      final accountSettings = await StorageService.loadAccountSettings(
+        accountId: id,
+      );
+      final theme = await StorageService.loadThemeMode();
+      if (generation != _sessionGeneration) return;
+      _gameHistory = history.where((game) => game.accountId == id).toList();
+      _currentGame = current;
+      _settings = settings;
+      _accountSettings = accountSettings;
+      _themeMode = _parseThemeMode(theme);
+    } catch (_) {
+      if (generation == _sessionGeneration) _error = '無法讀取本機紀錄，請重試。';
+    } finally {
+      if (generation == _sessionGeneration) {
+        _isLoading = false;
+        notifyListeners();
+      }
+    }
+  }
+
   /// 為指定帳號初始化資料
   Future<void> _initializeForAccount(String accountId) async {
+    final generation = _sessionGeneration;
+    bool isCurrentSession() =>
+        generation == _sessionGeneration && _currentAccountId == accountId;
     _isLoading = true;
     _error = null;
     notifyListeners();
-
     try {
-      // 遷移舊資料
       await StorageService.migrateOrphanGames(accountId);
-
-      // 啟用雲端同步並從 Firestore 拉取最新資料
+      if (!isCurrentSession()) return;
       if (FirebaseInitService.isInitialized) {
-        StorageService.enableCloud();
+        StorageService.enableCloud(accountId: accountId);
         final user = FirebaseAuth.instance.currentUser;
-        await FirestoreService.saveUserProfile(
-          user?.displayName ?? '',
-          user?.email ?? '',
+        // Offline writes may stay pending; never block opening local records.
+        unawaited(
+          FirestoreService.saveUserProfile(
+            user?.displayName ?? '',
+            user?.email ?? '',
+          ).catchError((Object error) {
+            debugPrint('帳號資料稍後同步：$error');
+          }),
         );
-        await StorageService.syncFromCloud(accountId: accountId);
-      }
-
-      _settings = await StorageService.loadSettings(accountId: accountId);
-      _accountSettings = await StorageService.loadAccountSettings(accountId: accountId);
-      _savedPlayers = await StorageService.loadPlayers(accountId: accountId);
-      _gameHistory = await StorageService.loadGames(accountId: accountId);
-      _currentGame = await StorageService.loadCurrentGame(accountId: accountId);
-      _playerProfiles = await StorageService.loadPlayerProfiles(accountId: accountId);
-
-      // 載入跨帳號連結場次（被連結用戶可查詢場主的場次）
-      if (FirebaseInitService.isInitialized) {
-        await _loadLinkedGames(accountId);
-      }
-
-      // 方案 B：若本地 playerProfiles 為空，額外嘗試直接從 Firestore 拉取
-      // 解決同一帳號在不同設備登入時，可能因 syncFromCloud 尚未完成而漏掉已有 profile 的問題
-      if (_playerProfiles.isEmpty && FirebaseInitService.isInitialized) {
         try {
-          final remoteProfiles = await FirestoreService.loadPlayerProfiles();
-          if (remoteProfiles.isNotEmpty) {
-            _playerProfiles = remoteProfiles;
-            // 同步寫入本地
-            for (final profile in remoteProfiles) {
-              await StorageService.savePlayerProfile(profile, accountId: accountId);
-            }
-          }
-        } catch (e) {
-          if (kDebugMode) print('[GameProvider] loadPlayerProfiles from Firestore failed: $e');
+          await StorageService.syncFromCloud(
+            accountId: accountId,
+          ).timeout(const Duration(seconds: 8));
+        } on TimeoutException {
+          // Local data remains usable while Firestore reconnects.
         }
       }
-
-      // 若本地沒有 currentGame，嘗試從 Firestore 拿（另一台設備開了牌局）
-      if (_currentGame == null && FirebaseInitService.isInitialized) {
-        final gameId = await FirestoreService.loadCurrentGameId();
-        if (gameId != null) {
-          _currentGame = await FirestoreService.loadGame(gameId);
-        }
-      }
-
-      // 1. 處理註冊時暫存的自己玩家檔案
-      if (_pendingSelfProfileName != null && _pendingSelfProfileName!.isNotEmpty) {
-        final name = _pendingSelfProfileName!;
-        _pendingSelfProfileName = null;
-        if (!_playerProfiles.any((p) => p.name == name)) {
-          await addPlayerProfile(name, '🀄', isSelf: true);
-        }
-      }
-
-      // 2. 舊帳號自動辨識「自己」：若沒有任何 isSelf，用 displayName 比對
-      if (_playerProfiles.isNotEmpty && !_playerProfiles.any((p) => p.isSelf)) {
-        final displayName = FirebaseAuth.instance.currentUser?.displayName ?? '';
-        if (displayName.isNotEmpty) {
-          final index = _playerProfiles.indexWhere((p) => p.name == displayName);
-          if (index >= 0) {
-            _playerProfiles[index] = _playerProfiles[index].copyWith(isSelf: true);
-            await StorageService.savePlayerProfile(_playerProfiles[index], accountId: accountId);
-          }
-        }
-      }
-
-      final themeModeStr = await StorageService.loadThemeMode();
-      _themeMode = _parseThemeMode(themeModeStr);
-
-      // 啟動 real-time 監聽器，讓跨裝置資料即時同步
+      if (!isCurrentSession()) return;
+      final settings = await StorageService.loadSettings(accountId: accountId);
+      final accountSettings = await StorageService.loadAccountSettings(
+        accountId: accountId,
+      );
+      final savedPlayers = await StorageService.loadPlayers(
+        accountId: accountId,
+      );
+      final history = await StorageService.loadGames(accountId: accountId);
+      final current = await StorageService.loadCurrentGame(
+        accountId: accountId,
+      );
+      final profiles = await StorageService.loadPlayerProfiles(
+        accountId: accountId,
+      );
+      final theme = await StorageService.loadThemeMode();
+      if (!isCurrentSession()) return;
+      _settings = settings;
+      _accountSettings = accountSettings;
+      _savedPlayers = savedPlayers;
+      _gameHistory = history;
+      _currentGame = current;
+      _playerProfiles = profiles;
+      _themeMode = _parseThemeMode(theme);
       if (FirebaseInitService.isInitialized) {
         _startListeners(accountId);
+        unawaited(_loadLinkedGames(accountId));
       }
-    } catch (e) {
-      _error = '載入資料失敗：$e';
+      // Registration is free. A self profile is only created after Pro is granted.
+      final pendingName = _pendingSelfProfileName;
+      _pendingSelfProfileName = null;
+      if (canManagePlayers &&
+          pendingName != null &&
+          pendingName.isNotEmpty &&
+          !_playerProfiles.any((profile) => profile.name == pendingName)) {
+        await addPlayerProfile(pendingName, '🀄', isSelf: true);
+      }
+    } catch (error) {
+      if (isCurrentSession()) _error = '載入資料失敗，請重試。';
     } finally {
-      _isLoading = false;
-      notifyListeners();
+      if (isCurrentSession()) {
+        _isLoading = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -260,7 +322,11 @@ class GameProvider with ChangeNotifier {
   Future<void> _loadLinkedGames(String accountId) async {
     try {
       final linkedSources = await FirestoreService.loadLinkedSources();
-      if (linkedSources.isEmpty) return;
+      if (_disposed ||
+          _currentAccountId != accountId ||
+          linkedSources.isEmpty) {
+        return;
+      }
 
       final linkedGames = <Game>[];
       for (final source in linkedSources) {
@@ -268,6 +334,7 @@ class GameProvider with ChangeNotifier {
           source.ownerUid,
           source.profileId,
         );
+        if (_disposed || _currentAccountId != accountId) return;
         linkedGames.addAll(games);
       }
 
@@ -276,6 +343,7 @@ class GameProvider with ChangeNotifier {
       // 存入 _linkedGames（不混入 _gameHistory，避免被 listener 過濾掉）
       _linkedGames = linkedGames;
       _linkedProfileIds = linkedSources.map((s) => s.profileId).toSet();
+      notifyListeners();
     } catch (e) {
       if (kDebugMode) print('[GameProvider] loadLinkedGames failed: $e');
     }
@@ -300,113 +368,132 @@ class GameProvider with ChangeNotifier {
   void _startListeners(String accountId) {
     _cancelListeners();
 
-    _gamesSubscription = FirestoreService.gamesStream().listen((remoteGames) {
-      // 合併：遠端有的覆蓋本地，本地獨有的保留
-      final localMap = <String, Game>{for (final g in _gameHistory) g.id: g};
-      for (final g in remoteGames) {
-        localMap[g.id] = g;
-      }
-      _gameHistory = localMap.values
-          .where((g) => g.accountId == accountId || g.accountId == null)
-          .toList()
-        ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
-      notifyListeners();
-    }, onError: (e) {
-      if (kDebugMode) print('[Listener] games error: $e');
-    });
-
-    _profilesSubscription =
-        FirestoreService.playerProfilesStream().listen((profiles) {
-      if (profiles.isEmpty) return;
-
-      // Auto-switch to accountAvatar when a profile is newly linked
-      // (linkedAccountId just appeared for the first time and user hasn't chosen a custom avatar)
-      final updated = <PlayerProfile>[];
-      for (final newProfile in profiles) {
-        final old = _playerProfiles.firstWhere(
-          (p) => p.id == newProfile.id,
-          orElse: () => newProfile,
-        );
-        if (newProfile.linkedAccountId != null &&
-            old.linkedAccountId == null &&
-            newProfile.avatarType == AvatarType.emoji) {
-          final switched = newProfile.copyWith(avatarType: AvatarType.accountAvatar);
-          updated.add(switched);
-          StorageService.savePlayerProfile(switched, accountId: accountId);
-        } else {
-          updated.add(newProfile);
+    _gamesSubscription = FirestoreService.gamesStream().listen(
+      (remoteGames) {
+        // 合併：遠端有的覆蓋本地，本地獨有的保留
+        final localMap = <String, Game>{for (final g in _gameHistory) g.id: g};
+        for (final g in remoteGames) {
+          localMap[g.id] = g;
         }
-      }
+        _gameHistory =
+            localMap.values
+                .where((g) => g.accountId == accountId || g.accountId == null)
+                .toList()
+              ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+        notifyListeners();
+      },
+      onError: (e) {
+        if (kDebugMode) print('[Listener] games error: $e');
+      },
+    );
 
-      _playerProfiles = updated;
-      notifyListeners();
-    }, onError: (e) {
-      if (kDebugMode) print('[Listener] profiles error: $e');
-    });
+    _profilesSubscription = FirestoreService.playerProfilesStream().listen(
+      (profiles) {
+        if (profiles.isEmpty) return;
 
-    _savedPlayersSubscription =
-        FirestoreService.savedPlayersStream().listen((players) {
-      if (players.isEmpty) return;
-      _savedPlayers = players;
-      notifyListeners();
-    }, onError: (e) {
-      if (kDebugMode) print('[Listener] savedPlayers error: $e');
-    });
+        // Auto-switch to accountAvatar when a profile is newly linked
+        // (linkedAccountId just appeared for the first time and user hasn't chosen a custom avatar)
+        final updated = <PlayerProfile>[];
+        for (final newProfile in profiles) {
+          final old = _playerProfiles.firstWhere(
+            (p) => p.id == newProfile.id,
+            orElse: () => newProfile,
+          );
+          if (newProfile.linkedAccountId != null &&
+              old.linkedAccountId == null &&
+              newProfile.avatarType == AvatarType.emoji) {
+            final switched = newProfile.copyWith(
+              avatarType: AvatarType.accountAvatar,
+            );
+            updated.add(switched);
+            StorageService.savePlayerProfile(switched, accountId: accountId);
+          } else {
+            updated.add(newProfile);
+          }
+        }
 
-    _settingsSubscription =
-        FirestoreService.settingsStream().listen((settings) {
-      if (settings == null) return;
-      _settings = settings;
-      notifyListeners();
-    }, onError: (e) {
-      if (kDebugMode) print('[Listener] settings error: $e');
-    });
+        _playerProfiles = updated;
+        notifyListeners();
+      },
+      onError: (e) {
+        if (kDebugMode) print('[Listener] profiles error: $e');
+      },
+    );
 
-    _accountSettingsSubscription =
-        FirestoreService.accountSettingsStream().listen((accountSettings) {
-      if (accountSettings == null) return;
-      _accountSettings = accountSettings;
-      notifyListeners();
-    }, onError: (e) {
-      if (kDebugMode) print('[Listener] accountSettings error: $e');
-    });
+    _savedPlayersSubscription = FirestoreService.savedPlayersStream().listen(
+      (players) {
+        if (players.isEmpty) return;
+        _savedPlayers = players;
+        notifyListeners();
+      },
+      onError: (e) {
+        if (kDebugMode) print('[Listener] savedPlayers error: $e');
+      },
+    );
+
+    _settingsSubscription = FirestoreService.settingsStream().listen(
+      (settings) {
+        if (settings == null) return;
+        _settings = settings;
+        notifyListeners();
+      },
+      onError: (e) {
+        if (kDebugMode) print('[Listener] settings error: $e');
+      },
+    );
+
+    _accountSettingsSubscription = FirestoreService.accountSettingsStream()
+        .listen(
+          (accountSettings) {
+            if (accountSettings == null) return;
+            _accountSettings = accountSettings;
+            notifyListeners();
+          },
+          onError: (e) {
+            if (kDebugMode) print('[Listener] accountSettings error: $e');
+          },
+        );
 
     // 監聽 currentGameId：讓另一台設備知道有進行中的牌局
-    _currentGameIdSubscription =
-        FirestoreService.currentGameIdStream().listen((gameId) {
-      if (gameId == null) {
-        // 另一台設備結束了牌局
-        if (_currentGame != null) {
-          _currentGame = null;
-          notifyListeners();
+    _currentGameIdSubscription = FirestoreService.currentGameIdStream().listen(
+      (gameId) {
+        if (gameId == null) {
+          // 另一台設備結束了牌局
+          if (_currentGame != null) {
+            _currentGame = null;
+            notifyListeners();
+          }
+          _currentGameSubscription?.cancel();
+          _currentGameSubscription = null;
+        } else {
+          // 有進行中牌局（包含 ID 相同的情況），確保即時監聽已建立
+          // 修正：監控裝置已從本地載入同一個 gameId 時，條件 != 為 false
+          // 導致 _subscribeToCurrentGame 從未被呼叫，real-time stream 不存在
+          if (_currentGameSubscription == null) {
+            _subscribeToCurrentGame(gameId);
+          }
         }
-        _currentGameSubscription?.cancel();
-        _currentGameSubscription = null;
-      } else {
-        // 有進行中牌局（包含 ID 相同的情況），確保即時監聽已建立
-        // 修正：監控裝置已從本地載入同一個 gameId 時，條件 != 為 false
-        // 導致 _subscribeToCurrentGame 從未被呼叫，real-time stream 不存在
-        if (_currentGameSubscription == null) {
-          _subscribeToCurrentGame(gameId);
-        }
-      }
-    }, onError: (e) {
-      if (kDebugMode) print('[Listener] currentGameId error: $e');
-    });
+      },
+      onError: (e) {
+        if (kDebugMode) print('[Listener] currentGameId error: $e');
+      },
+    );
   }
 
   /// 監聽特定進行中牌局的即時更新（只更新記憶體，不回寫 Firestore 避免循環）
   void _subscribeToCurrentGame(String gameId) {
     _currentGameSubscription?.cancel();
-    _currentGameSubscription =
-        FirestoreService.gameStream(gameId).listen((game) {
-      if (game == null) return;
-      // 只更新記憶體狀態，重啟時由 syncFromCloud 處理持久化
-      _currentGame = game;
-      notifyListeners();
-    }, onError: (e) {
-      if (kDebugMode) print('[Listener] currentGame error: $e');
-    });
+    _currentGameSubscription = FirestoreService.gameStream(gameId).listen(
+      (game) {
+        if (game == null) return;
+        // 只更新記憶體狀態，重啟時由 syncFromCloud 處理持久化
+        _currentGame = game;
+        notifyListeners();
+      },
+      onError: (e) {
+        if (kDebugMode) print('[Listener] currentGame error: $e');
+      },
+    );
   }
 
   /// 從遠端同步更新目前牌局（供監控模式備用輪詢使用）
@@ -437,12 +524,18 @@ class GameProvider with ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
+    _sessionGeneration++;
     _cancelListeners();
     super.dispose();
   }
 
   /// 初始化（載入資料）— 保留向後相容（無帳號時也能載入主題）
   Future<void> initialize() async {
+    if (isGuest) return _initializeGuest();
+    if (_currentAccountId != null) {
+      return _initializeForAccount(_currentAccountId!);
+    }
     _isLoading = true;
     _error = null;
     try {
@@ -486,7 +579,12 @@ class GameProvider with ChangeNotifier {
   }
 
   /// 新增玩家檔案；回傳建立的 profile（未登入時回 null）
-  Future<PlayerProfile?> addPlayerProfile(String name, String emoji, {bool isSelf = false}) async {
+  Future<PlayerProfile?> addPlayerProfile(
+    String name,
+    String emoji, {
+    bool isSelf = false,
+  }) async {
+    _requirePlayerManagement();
     if (_currentAccountId == null) return null;
     final now = DateTime.now();
     final profile = PlayerProfile(
@@ -499,7 +597,10 @@ class GameProvider with ChangeNotifier {
       lastPlayedAt: now,
     );
     _playerProfiles.add(profile);
-    await StorageService.savePlayerProfile(profile, accountId: _currentAccountId!);
+    await StorageService.savePlayerProfile(
+      profile,
+      accountId: _currentAccountId!,
+    );
     notifyListeners();
     return profile;
   }
@@ -513,6 +614,7 @@ class GameProvider with ChangeNotifier {
     String? customPhotoData,
     bool clearCustomPhotoData = false,
   }) async {
+    _requirePlayerManagement();
     if (_currentAccountId == null) return;
     final index = _playerProfiles.indexWhere((p) => p.id == id);
     if (index < 0) return;
@@ -524,19 +626,30 @@ class GameProvider with ChangeNotifier {
       customPhotoData: customPhotoData,
       clearCustomPhotoData: clearCustomPhotoData,
     );
-    await StorageService.savePlayerProfile(_playerProfiles[index], accountId: _currentAccountId!);
+    await StorageService.savePlayerProfile(
+      _playerProfiles[index],
+      accountId: _currentAccountId!,
+    );
     notifyListeners();
   }
 
   /// 更新牌局中的玩家名稱（僅影響當前牌局，不改變玩家檔案）
-  Future<void> updatePlayerNameInGame(String gameId, String playerId, String newName) async {
+  Future<void> updatePlayerNameInGame(
+    String gameId,
+    String playerId,
+    String newName,
+  ) async {
     // 如果是當前牌局
     if (_currentGame?.id == gameId) {
-      final playerIndex = _currentGame!.players.indexWhere((p) => p.id == playerId);
+      final playerIndex = _currentGame!.players.indexWhere(
+        (p) => p.id == playerId,
+      );
       if (playerIndex >= 0) {
         final updatedPlayers = List<Player>.from(_currentGame!.players);
-        updatedPlayers[playerIndex] = updatedPlayers[playerIndex].copyWith(name: newName);
-        
+        updatedPlayers[playerIndex] = updatedPlayers[playerIndex].copyWith(
+          name: newName,
+        );
+
         _currentGame = _currentGame!.copyWith(players: updatedPlayers);
         await _saveCurrentGame();
         notifyListeners();
@@ -549,8 +662,10 @@ class GameProvider with ChangeNotifier {
         final playerIndex = game.players.indexWhere((p) => p.id == playerId);
         if (playerIndex >= 0) {
           final updatedPlayers = List<Player>.from(game.players);
-          updatedPlayers[playerIndex] = updatedPlayers[playerIndex].copyWith(name: newName);
-          
+          updatedPlayers[playerIndex] = updatedPlayers[playerIndex].copyWith(
+            name: newName,
+          );
+
           _gameHistory[historyIndex] = game.copyWith(players: updatedPlayers);
           await StorageService.saveGame(_gameHistory[historyIndex]);
           notifyListeners();
@@ -561,6 +676,7 @@ class GameProvider with ChangeNotifier {
 
   /// 刪除玩家檔案
   Future<void> deletePlayerProfile(String id) async {
+    _requirePlayerManagement();
     if (_currentAccountId == null) return;
     _playerProfiles.removeWhere((p) => p.id == id);
     await StorageService.deletePlayerProfile(id, accountId: _currentAccountId!);
@@ -569,6 +685,7 @@ class GameProvider with ChangeNotifier {
 
   /// 合併玩家檔案（將 mergeId 的記錄合併進 keepId）
   Future<void> mergePlayerProfiles(String keepId, String mergeId) async {
+    _requirePlayerManagement();
     if (_currentAccountId == null) return;
 
     final keepIndex = _playerProfiles.indexWhere((p) => p.id == keepId);
@@ -615,7 +732,8 @@ class GameProvider with ChangeNotifier {
       }
 
       // 3. 更新 kept profile：lastPlayedAt 取兩者較新的，把 mergeId 加入 mergedProfileIds
-      final newerLastPlayedAt = keepProfile.lastPlayedAt.isAfter(mergeProfile.lastPlayedAt)
+      final newerLastPlayedAt =
+          keepProfile.lastPlayedAt.isAfter(mergeProfile.lastPlayedAt)
           ? keepProfile.lastPlayedAt
           : mergeProfile.lastPlayedAt;
       // 被合併者先前合併過的 profileId 也要一併帶過來，否則多層合併後統計會漏掉舊牌局
@@ -629,11 +747,19 @@ class GameProvider with ChangeNotifier {
         lastPlayedAt: newerLastPlayedAt,
         mergedProfileIds: updatedMergedIds,
       );
-      await StorageService.savePlayerProfile(_playerProfiles[keepIndex], accountId: _currentAccountId!);
+      await StorageService.savePlayerProfile(
+        _playerProfiles[keepIndex],
+        accountId: _currentAccountId!,
+      );
 
       // 4. 刪除 merge profile
-      _playerProfiles.removeAt(mergeIndex > keepIndex ? mergeIndex : mergeIndex);
-      await StorageService.deletePlayerProfile(mergeId, accountId: _currentAccountId!);
+      _playerProfiles.removeAt(
+        mergeIndex > keepIndex ? mergeIndex : mergeIndex,
+      );
+      await StorageService.deletePlayerProfile(
+        mergeId,
+        accountId: _currentAccountId!,
+      );
 
       notifyListeners();
     } catch (e) {
@@ -645,14 +771,16 @@ class GameProvider with ChangeNotifier {
   /// 載入玩家檔案
   Future<void> loadPlayerProfiles() async {
     if (_currentAccountId == null) return;
-    _playerProfiles = await StorageService.loadPlayerProfiles(accountId: _currentAccountId!);
+    _playerProfiles = await StorageService.loadPlayerProfiles(
+      accountId: _currentAccountId!,
+    );
     notifyListeners();
   }
 
   /// 確保牌局中的玩家都存在於玩家清單，並更新 lastPlayedAt
   /// 同時回寫 player.userId，確保 game 內的 player 都有對應的 profileId
   Future<void> _ensurePlayersInProfiles(List<Player> players) async {
-    if (_currentAccountId == null || _currentGame == null) return;
+    if (!canManagePlayers || _currentGame == null) return;
     final now = DateTime.now();
     bool gameNeedsUpdate = false;
     final updatedPlayers = List<Player>.from(_currentGame!.players);
@@ -673,8 +801,13 @@ class GameProvider with ChangeNotifier {
       String profileId;
       if (index >= 0) {
         // 已存在 → 更新 lastPlayedAt
-        _playerProfiles[index] = _playerProfiles[index].copyWith(lastPlayedAt: now);
-        await StorageService.savePlayerProfile(_playerProfiles[index], accountId: _currentAccountId!);
+        _playerProfiles[index] = _playerProfiles[index].copyWith(
+          lastPlayedAt: now,
+        );
+        await StorageService.savePlayerProfile(
+          _playerProfiles[index],
+          accountId: _currentAccountId!,
+        );
         profileId = _playerProfiles[index].id;
       } else {
         // 不存在 → 自動新增
@@ -687,7 +820,10 @@ class GameProvider with ChangeNotifier {
           lastPlayedAt: now,
         );
         _playerProfiles.add(profile);
-        await StorageService.savePlayerProfile(profile, accountId: _currentAccountId!);
+        await StorageService.savePlayerProfile(
+          profile,
+          accountId: _currentAccountId!,
+        );
         profileId = profile.id;
       }
 
@@ -723,7 +859,11 @@ class GameProvider with ChangeNotifier {
         accountId: _currentAccountId,
         createdAt: DateTime.now(),
         settings: customSettings ?? _settings,
-        players: players,
+        players: _currentAccountId == null || canManagePlayers
+            ? players
+            : players
+                  .map((p) => Player(id: p.id, name: p.name, emoji: p.emoji))
+                  .toList(),
         status: GameStatus.playing,
         dealerSeat: startDealerPos,
         dealerPassCount: 0,
@@ -751,7 +891,7 @@ class GameProvider with ChangeNotifier {
     // ★ 修正 undo 後 jiangs 殘留問題：
     //   若最後一個 Jiang 的 startDealerPassCount > currentPC，表示是 undo 後的殘留，移除它
     while (updatedJiangs.isNotEmpty &&
-           updatedJiangs.last.startDealerPassCount > currentPC) {
+        updatedJiangs.last.startDealerPassCount > currentPC) {
       updatedJiangs.removeLast();
     }
 
@@ -830,7 +970,8 @@ class GameProvider with ChangeNotifier {
       dealerSeat: _currentGame!.dealerSeat,
       consecutiveWins: _currentGame!.consecutiveWins,
       jiangNumber: _currentGame!.jiangNumber,
-      jiangStartDealerPassCount: _currentGame!.currentJiang?.startDealerPassCount ?? 0,
+      jiangStartDealerPassCount:
+          _currentGame!.currentJiang?.startDealerPassCount ?? 0,
       dealerId: _currentGame!.dealer.id,
       notes: notes,
       handPatternIds: handPatternIds,
@@ -927,9 +1068,7 @@ class GameProvider with ChangeNotifier {
   }
 
   /// 記錄詐胡
-  Future<void> recordFalseWin({
-    required String falserId,
-  }) async {
+  Future<void> recordFalseWin({required String falserId}) async {
     if (_currentGame == null) return;
 
     _ensureCurrentJiang();
@@ -981,7 +1120,8 @@ class GameProvider with ChangeNotifier {
       scoreChanges: scoreChanges,
       winnerHandPatterns: winnerHandPatterns,
       winnerTaiMap: {
-        for (final id in winnerIds) id: (taiMap[id] ?? 0) + (flowerMap[id] ?? 0),
+        for (final id in winnerIds)
+          id: (taiMap[id] ?? 0) + (flowerMap[id] ?? 0),
       },
     );
 
@@ -1010,6 +1150,7 @@ class GameProvider with ChangeNotifier {
         await StorageService.clearCurrentGame(accountId: _currentAccountId!);
       }
 
+      _gameHistory.removeWhere((game) => game.id == _currentGame!.id);
       _gameHistory.insert(0, _currentGame!);
       _currentGame = null;
 
@@ -1160,19 +1301,26 @@ class GameProvider with ChangeNotifier {
       await _saveCurrentGame();
     }
     if (_currentAccountId != null) {
-      await StorageService.saveSettings(newSettings, accountId: _currentAccountId!);
+      await StorageService.saveSettings(
+        newSettings,
+        accountId: _currentAccountId!,
+      );
     }
     notifyListeners();
   }
 
   /// 設定 selfProfileId（設為「我的 Profile」）
   Future<void> setSelfProfileId(String? profileId) async {
+    _requirePlayerManagement();
     if (_currentAccountId == null) return;
     _accountSettings = _accountSettings.copyWith(
       selfProfileId: profileId,
       clearSelfProfileId: profileId == null,
     );
-    await StorageService.saveAccountSettings(_accountSettings, accountId: _currentAccountId!);
+    await StorageService.saveAccountSettings(
+      _accountSettings,
+      accountId: _currentAccountId!,
+    );
     notifyListeners();
   }
 
@@ -1180,15 +1328,23 @@ class GameProvider with ChangeNotifier {
   Future<void> setSoundEnabled(bool enabled) async {
     if (_currentAccountId == null) return;
     _accountSettings = _accountSettings.copyWith(soundEnabled: enabled);
-    await StorageService.saveAccountSettings(_accountSettings, accountId: _currentAccountId!);
+    await StorageService.saveAccountSettings(
+      _accountSettings,
+      accountId: _currentAccountId!,
+    );
     notifyListeners();
   }
 
   /// 更新音量
   Future<void> setSoundVolume(double volume) async {
     if (_currentAccountId == null) return;
-    _accountSettings = _accountSettings.copyWith(soundVolume: volume.clamp(0.0, 1.0));
-    await StorageService.saveAccountSettings(_accountSettings, accountId: _currentAccountId!);
+    _accountSettings = _accountSettings.copyWith(
+      soundVolume: volume.clamp(0.0, 1.0),
+    );
+    await StorageService.saveAccountSettings(
+      _accountSettings,
+      accountId: _currentAccountId!,
+    );
     notifyListeners();
   }
 
@@ -1201,6 +1357,7 @@ class GameProvider with ChangeNotifier {
 
   /// 儲存常用玩家
   Future<void> savePlayers(List<Player> players) async {
+    if (!canManagePlayers) return;
     _savedPlayers = players;
     if (_currentAccountId != null) {
       await StorageService.savePlayers(players, accountId: _currentAccountId!);
@@ -1278,7 +1435,10 @@ class GameProvider with ChangeNotifier {
   Future<void> _saveCurrentGame() async {
     if (_currentGame == null) return;
     if (_currentAccountId != null) {
-      await StorageService.saveCurrentGame(_currentGame!, accountId: _currentAccountId!);
+      await StorageService.saveCurrentGame(
+        _currentGame!,
+        accountId: _currentAccountId!,
+      );
     }
   }
 }

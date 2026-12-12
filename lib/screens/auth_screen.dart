@@ -95,13 +95,13 @@ class _AuthScreenState extends State<AuthScreen> {
         );
       }
       navigator.pop(); // 關閉 loading
-      navigator.pushReplacement(
-        FadeSlidePageRoute(page: const HomeScreen()),
-      );
+      navigator.pushReplacement(FadeSlidePageRoute(page: const HomeScreen()));
     } catch (e) {
       navigator.pop(); // 關閉 loading
       messenger.showSnackBar(
-        SnackBar(content: Text(e is ArgumentError ? e.message.toString() : '$e')),
+        SnackBar(
+          content: Text(e is ArgumentError ? e.message.toString() : '$e'),
+        ),
       );
     }
   }
@@ -130,14 +130,20 @@ class _AuthScreenState extends State<AuthScreen> {
               final navigator = Navigator.of(context);
               final messenger = ScaffoldMessenger.of(this.context);
               try {
-                await this.context.read<AuthService>().sendPasswordReset(emailCtrl.text);
+                await this.context.read<AuthService>().sendPasswordReset(
+                  emailCtrl.text,
+                );
                 navigator.pop();
                 messenger.showSnackBar(
                   const SnackBar(content: Text('重設密碼信已寄出，請檢查信箱')),
                 );
               } catch (e) {
                 messenger.showSnackBar(
-                  SnackBar(content: Text(e is ArgumentError ? e.message.toString() : '$e')),
+                  SnackBar(
+                    content: Text(
+                      e is ArgumentError ? e.message.toString() : '$e',
+                    ),
+                  ),
                 );
               }
             },
@@ -171,9 +177,33 @@ class _AuthScreenState extends State<AuthScreen> {
                         const SizedBox(height: 8),
                         const Text(
                           '牌咖 Paika',
-                          style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold),
+                          style: TextStyle(
+                            fontSize: 28,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
-                        const SizedBox(height: 48),
+                        const SizedBox(height: 24),
+                        SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton.icon(
+                            onPressed: () async {
+                              await context
+                                  .read<AuthService>()
+                                  .continueAsGuest();
+                              if (!context.mounted) return;
+                              Navigator.pushAndRemoveUntil(
+                                context,
+                                FadeSlidePageRoute(page: const HomeScreen()),
+                                (route) => false,
+                              );
+                            },
+                            icon: const Icon(Icons.play_arrow),
+                            label: const Text('免註冊，開始記牌'),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        const Text('免費記分與結算，紀錄保存在這台裝置。'),
+                        const SizedBox(height: 24),
 
                         // Email
                         TextFormField(
@@ -184,18 +214,30 @@ class _AuthScreenState extends State<AuthScreen> {
                             labelText: 'Email',
                             prefixIcon: const Icon(Icons.email),
                             border: const OutlineInputBorder(),
-                            suffixIcon: _tvMode ? IconButton(
-                              icon: const Icon(Icons.keyboard, color: Colors.orange),
-                              tooltip: 'TV 鍵盤輸入',
-                              onPressed: () => _handleTvInput(_emailController, 'Email'),
-                            ) : null,
+                            suffixIcon: _tvMode
+                                ? IconButton(
+                                    icon: const Icon(
+                                      Icons.keyboard,
+                                      color: Colors.orange,
+                                    ),
+                                    tooltip: 'TV 鍵盤輸入',
+                                    onPressed: () => _handleTvInput(
+                                      _emailController,
+                                      'Email',
+                                    ),
+                                  )
+                                : null,
                           ),
                           keyboardType: TextInputType.emailAddress,
                           textInputAction: TextInputAction.next,
                           autofocus: true,
                           validator: (v) {
-                            if (v == null || v.trim().isEmpty) return '請輸入 Email';
-                            if (!v.contains('@') || !v.contains('.')) return 'Email 格式不正確';
+                            if (v == null || v.trim().isEmpty) {
+                              return '請輸入 Email';
+                            }
+                            if (!v.contains('@') || !v.contains('.')) {
+                              return 'Email 格式不正確';
+                            }
                             return null;
                           },
                         ),
@@ -216,19 +258,35 @@ class _AuthScreenState extends State<AuthScreen> {
                               children: [
                                 if (_tvMode)
                                   IconButton(
-                                    icon: const Icon(Icons.keyboard, color: Colors.orange),
+                                    icon: const Icon(
+                                      Icons.keyboard,
+                                      color: Colors.orange,
+                                    ),
                                     tooltip: 'TV 鍵盤輸入',
-                                    onPressed: () => _handleTvInput(_passwordController, '密碼'),
+                                    onPressed: () => _handleTvInput(
+                                      _passwordController,
+                                      '密碼',
+                                    ),
                                   ),
                                 IconButton(
-                                  icon: Icon(_obscurePassword ? Icons.visibility_off : Icons.visibility),
-                                  onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+                                  icon: Icon(
+                                    _obscurePassword
+                                        ? Icons.visibility_off
+                                        : Icons.visibility,
+                                  ),
+                                  onPressed: () => setState(
+                                    () => _obscurePassword = !_obscurePassword,
+                                  ),
                                 ),
                               ],
                             ),
                           ),
-                          textInputAction: _isRegister ? TextInputAction.next : TextInputAction.done,
-                          onFieldSubmitted: _isRegister ? null : (_) => _submit(),
+                          textInputAction: _isRegister
+                              ? TextInputAction.next
+                              : TextInputAction.done,
+                          onFieldSubmitted: _isRegister
+                              ? null
+                              : (_) => _submit(),
                           validator: (v) {
                             if (v == null || v.isEmpty) return '請輸入密碼';
                             if (v.length < 6) return '密碼至少需要 6 碼';
@@ -258,15 +316,25 @@ class _AuthScreenState extends State<AuthScreen> {
                               labelText: '顯示名稱',
                               prefixIcon: const Icon(Icons.person),
                               border: const OutlineInputBorder(),
-                              suffixIcon: _tvMode ? IconButton(
-                                icon: const Icon(Icons.keyboard, color: Colors.orange),
-                                tooltip: 'TV 鍵盤輸入',
-                                onPressed: () => _handleTvInput(_nameController, '顯示名稱'),
-                              ) : null,
+                              suffixIcon: _tvMode
+                                  ? IconButton(
+                                      icon: const Icon(
+                                        Icons.keyboard,
+                                        color: Colors.orange,
+                                      ),
+                                      tooltip: 'TV 鍵盤輸入',
+                                      onPressed: () => _handleTvInput(
+                                        _nameController,
+                                        '顯示名稱',
+                                      ),
+                                    )
+                                  : null,
                             ),
                             textInputAction: TextInputAction.done,
                             onFieldSubmitted: (_) => _submit(),
-                            validator: (v) => v == null || v.trim().isEmpty ? '請輸入顯示名稱' : null,
+                            validator: (v) => v == null || v.trim().isEmpty
+                                ? '請輸入顯示名稱'
+                                : null,
                           ),
                           const SizedBox(height: 16),
                         ],
@@ -278,7 +346,8 @@ class _AuthScreenState extends State<AuthScreen> {
                           Padding(
                             padding: const EdgeInsets.only(bottom: 16),
                             child: OutlinedButton.icon(
-                              onPressed: () => setState(() => _tvMode = !_tvMode),
+                              onPressed: () =>
+                                  setState(() => _tvMode = !_tvMode),
                               icon: Icon(_tvMode ? Icons.tv_off : Icons.tv),
                               label: Text(_tvMode ? '切換為正常模式' : '開啟 TV 鍵盤模式'),
                               style: OutlinedButton.styleFrom(
@@ -306,9 +375,9 @@ class _AuthScreenState extends State<AuthScreen> {
                         // 切換模式
                         TextButton(
                           onPressed: () => setState(() {
-                                _isRegister = !_isRegister;
-                                _nameController.clear();
-                              }),
+                            _isRegister = !_isRegister;
+                            _nameController.clear();
+                          }),
                           child: Text(
                             _isRegister ? '已有帳號？登入' : '沒有帳號？註冊',
                             style: const TextStyle(fontSize: 16),

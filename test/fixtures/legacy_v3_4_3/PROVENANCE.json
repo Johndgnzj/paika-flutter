@@ -1,0 +1,15 @@
+{
+  "commit": "de77504",
+  "scope": "unchanged N-1 data readers for downgrade compatibility tests",
+  "files": [
+    "game.dart",
+    "round.dart",
+    "player.dart",
+    "settings.dart",
+    "hand_pattern.dart",
+    "game_event.dart",
+    "jiang.dart",
+    "account_settings.dart",
+    "player_profile.dart"
+  ]
+}

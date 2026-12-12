@@ -20,6 +20,7 @@ build/
 .firebase/
 firebase-debug.log
 firebase-debug.*.log
+firestore-debug.log
 
 # macOS
 .DS_Store
@@ -31,3 +32,8 @@ web/firebase-config.js
 *.local.dart
 .env
 .env.local
+
+# Local source checkpoints contain history and uncommitted work, never publish.
+.release-backups/
+__pycache__/
+*.pyc

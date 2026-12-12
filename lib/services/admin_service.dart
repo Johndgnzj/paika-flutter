@@ -2,20 +2,25 @@ import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 
 import '../models/admin_stats.dart';
 import '../models/game.dart';
 import '../models/player_profile.dart';
+import '../models/feature_access.dart';
 
 /// 以 Firebase Auth custom claim `admin == true` 驗證管理員並提供唯讀查詢。
 class AdminService with ChangeNotifier {
   AdminService({FirebaseAuth? auth, FirebaseFirestore? firestore})
-    : _auth = auth ?? FirebaseAuth.instance,
-      _firestore = firestore ?? FirebaseFirestore.instance;
+    : _providedAuth = auth,
+      _providedFirestore = firestore;
 
-  final FirebaseAuth _auth;
-  final FirebaseFirestore _firestore;
+  final FirebaseAuth? _providedAuth;
+  final FirebaseFirestore? _providedFirestore;
+  FirebaseAuth get _auth => _providedAuth ?? FirebaseAuth.instance;
+  FirebaseFirestore get _firestore =>
+      _providedFirestore ?? FirebaseFirestore.instance;
   StreamSubscription<User?>? _authSubscription;
   int _claimGeneration = 0;
   bool _disposed = false;
@@ -27,6 +32,10 @@ class AdminService with ChangeNotifier {
   bool get isAdmin => _isAdmin;
 
   void initialize() {
+    if (_providedAuth == null && Firebase.apps.isEmpty) {
+      _isChecking = false;
+      return;
+    }
     _authSubscription?.cancel();
     _authSubscription = _auth.idTokenChanges().listen((user) {
       unawaited(_updateClaim(user));
@@ -102,6 +111,113 @@ class AdminService with ChangeNotifier {
       invalidGameCount: invalidGameCount,
       profiles: profiles,
     );
+  }
+
+  Future<Map<String, dynamic>> loadAccessConfig() async {
+    await _requireAdmin();
+    final uid = _auth.currentUser?.uid;
+    final snapshot = await _firestore
+        .doc('config/accessControl')
+        .get(const GetOptions(source: Source.server));
+    _ensureStillAuthorized(uid);
+    return snapshot.data() ??
+        {'schemaVersion': 1, 'mode': 'legacy', 'revision': 0};
+  }
+
+  Future<Map<String, dynamic>> loadUserAccess(String userId) async {
+    await _requireAdmin();
+    final uid = _auth.currentUser?.uid;
+    final snapshot = await _firestore
+        .doc('users/$userId/entitlements/pro')
+        .get(const GetOptions(source: Source.server));
+    _ensureStillAuthorized(uid);
+    return snapshot.data() ?? {};
+  }
+
+  Future<void> saveAccessConfig({
+    required String mode,
+    required Map<ManagedFeature, bool> features,
+    required String reason,
+    required int expectedRevision,
+  }) async {
+    if (!['legacy', 'enforced'].contains(mode)) throw ArgumentError('無效的授權模式');
+    await _saveAccessDocument(
+      'config/accessControl',
+      {
+        'schemaVersion': 1,
+        'mode': mode,
+        'features': {
+          for (final entry in features.entries) entry.key.name: entry.value,
+        },
+      },
+      reason,
+      expectedRevision: expectedRevision,
+    );
+  }
+
+  Future<void> saveUserAccess({
+    required String userId,
+    required Map<ManagedFeature, bool> features,
+    required String reason,
+    required int expectedRevision,
+  }) async {
+    if (userId.isEmpty || userId.contains('/')) throw ArgumentError('無效的使用者');
+    await _saveAccessDocument(
+      'users/$userId/entitlements/pro',
+      {
+        'schemaVersion': 1,
+        'overrideSource': 'manual',
+        'features': {
+          for (final entry in features.entries) entry.key.name: entry.value,
+        },
+      },
+      reason,
+      expectedRevision: expectedRevision,
+    );
+  }
+
+  Future<void> _saveAccessDocument(
+    String path,
+    Map<String, dynamic> changes,
+    String reason, {
+    required int expectedRevision,
+  }) async {
+    if (reason.trim().isEmpty || reason.trim().length > 200) {
+      throw ArgumentError('請填寫 1–200 字的修改原因');
+    }
+    if (!await refreshAdminStatus(forceRefresh: true)) {
+      throw StateError('管理員權限已失效');
+    }
+    await _requireAdmin();
+    final uid = _auth.currentUser!.uid;
+    final doc = _firestore.doc(path);
+    final audit = _firestore.collection('accessAudit').doc();
+    await _firestore.runTransaction((transaction) async {
+      final current = await transaction.get(doc);
+      _ensureStillAuthorized(uid);
+      final before = current.data() ?? <String, dynamic>{};
+      if ((before['revision'] ?? 0) != expectedRevision) {
+        throw StateError('設定已被其他管理員修改，請重新載入再儲存。');
+      }
+      final next = <String, dynamic>{
+        ...before,
+        ...changes,
+        'revision': expectedRevision + 1,
+        'updatedAt': FieldValue.serverTimestamp(),
+        'updatedBy': uid,
+        'auditId': audit.id,
+      };
+      transaction.set(doc, next);
+      transaction.set(audit, {
+        'actorUid': uid,
+        'at': FieldValue.serverTimestamp(),
+        'target': path,
+        'reason': reason.trim(),
+        'before': before,
+        'after': next,
+      });
+    });
+    _ensureStillAuthorized(uid);
   }
 
   Future<bool> _updateClaim(User? user, {bool forceRefresh = false}) async {

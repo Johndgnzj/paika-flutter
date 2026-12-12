@@ -1,5 +1,3 @@
-
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -12,11 +10,13 @@ import '../services/export_service.dart';
 import '../services/firestore_service.dart';
 import '../services/sound_service.dart';
 import '../utils/legal_texts.dart';
+import '../utils/constants.dart';
 import '../widgets/animation_helpers.dart';
 import '../widgets/player_avatar.dart';
 import 'custom_patterns_screen.dart';
 import 'legal_screen.dart';
 import 'help_screen.dart';
+import 'pro_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -43,6 +43,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _loadAccountAvatar() async {
+    if (!context.read<AuthService>().isLoggedIn) return;
     final data = await FirestoreService.loadAccountAvatar();
     if (mounted) setState(() => _accountAvatarData = data);
   }
@@ -59,16 +60,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
         // 讓「自己」的玩家檔案改用帳號頭像，首頁與設定頁才會一起顯示新照片
         final provider = context.read<GameProvider>();
         final self = provider.selfProfile;
-        if (self != null && self.avatarType != AvatarType.accountAvatar) {
+        if (provider.canManagePlayers &&
+            self != null &&
+            self.avatarType != AvatarType.accountAvatar) {
           await provider.updatePlayerProfile(
             self.id,
             avatarType: AvatarType.accountAvatar,
           );
         }
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('大頭照已更新')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('大頭照已更新')));
       }
     } finally {
       if (mounted) setState(() => _avatarLoading = false);
@@ -85,18 +88,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _saveSettings() async {
     final provider = context.read<GameProvider>();
     final current = provider.settings;
-    await provider.updateSettings(current.copyWith(
-      falseWinPayAll: _falseWinPayAll,
-      falseWinTai: _falseWinTai,
-    ));
+    await provider.updateSettings(
+      current.copyWith(
+        falseWinPayAll: _falseWinPayAll,
+        falseWinTai: _falseWinTai,
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('設定'),
-      ),
+      appBar: AppBar(title: const Text('設定')),
       body: Consumer<GameProvider>(
         builder: (context, provider, _) {
           return ListView(
@@ -105,11 +108,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
               _buildSectionHeader('帳號'),
               Consumer<AuthService>(
                 builder: (context, auth, _) {
-                  final name = auth.displayName ?? '';
+                  final name = auth.isGuest
+                      ? '免註冊免費模式'
+                      : auth.displayName ?? '';
                   final email = auth.email ?? '';
                   return ListTile(
                     leading: GestureDetector(
-                      onTap: _avatarLoading ? null : _pickAndUploadAvatar,
+                      onTap: _avatarLoading || auth.isGuest
+                          ? null
+                          : _pickAndUploadAvatar,
                       child: Stack(
                         children: [
                           SelfAccountAvatar(
@@ -158,9 +165,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     subtitle: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(email),
-                        const Text(
-                          '點擊大頭照可上傳',
+                        Text(auth.isGuest ? '牌局獨立保存在這台裝置' : email),
+                        Text(
+                          auth.isGuest ? '清除瀏覽器資料或移除 App 會失去本機紀錄' : '點擊大頭照可上傳',
                           style: TextStyle(fontSize: 11, color: Colors.grey),
                         ),
                       ],
@@ -173,13 +180,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
               const SizedBox(height: 16),
 
               // 遊戲規則
+              ListTile(
+                leading: const Icon(Icons.workspace_premium),
+                title: const Text('牌咖 Pro'),
+                subtitle: Text(
+                  provider.canManagePlayers && provider.canViewStatistics
+                      ? '玩家管理與歷程統計可用'
+                      : provider.canManagePlayers
+                      ? '玩家管理可用'
+                      : provider.canViewStatistics
+                      ? '歷程統計可用'
+                      : '玩家管理與跨場戰績',
+                ),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(builder: (_) => const ProScreen()),
+                ),
+              ),
               _buildSectionHeader('遊戲規則'),
 
               SwitchListTile(
                 title: const Text('詐胡賠三家'),
-                subtitle: Text(
-                  _falseWinPayAll ? '詐胡賠付所有玩家' : '詐胡僅賠付莊家',
-                ),
+                subtitle: Text(_falseWinPayAll ? '詐胡賠付所有玩家' : '詐胡僅賠付莊家'),
                 value: _falseWinPayAll,
                 onChanged: (value) {
                   setState(() => _falseWinPayAll = value);
@@ -255,18 +277,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 subtitle: Text(_themeModeLabel(provider.themeMode)),
                 trailing: SegmentedButton<ThemeMode>(
                   segments: const [
-                    ButtonSegment(
-                      value: ThemeMode.system,
-                      label: Text('自動'),
-                    ),
-                    ButtonSegment(
-                      value: ThemeMode.light,
-                      label: Text('淺色'),
-                    ),
-                    ButtonSegment(
-                      value: ThemeMode.dark,
-                      label: Text('深色'),
-                    ),
+                    ButtonSegment(value: ThemeMode.system, label: Text('自動')),
+                    ButtonSegment(value: ThemeMode.light, label: Text('淺色')),
+                    ButtonSegment(value: ThemeMode.dark, label: Text('深色')),
                   ],
                   selected: {provider.themeMode},
                   onSelectionChanged: (modes) {
@@ -293,13 +306,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 onTap: () {
                   final games = provider.gameHistory;
                   if (games.isEmpty) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('沒有牌局可匯出')),
-                    );
+                    ScaffoldMessenger.of(
+                      context,
+                    ).showSnackBar(const SnackBar(content: Text('沒有牌局可匯出')));
                     return;
                   }
                   final json = ExportService.exportAllGamesToJson(games);
-                  ExportService.shareText(json, 'paika_all_games.json');
+                  ExportService.shareText(
+                    json,
+                    'paika_all_games.json',
+                    origin: ExportService.shareOrigin(context),
+                  );
                 },
               ),
 
@@ -360,10 +377,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
               const Divider(height: 1),
 
-              ListTile(
-                title: const Text('版本'),
-                subtitle: Text(_version),
-              ),
+              ListTile(title: const Text('版本'), subtitle: Text(_version)),
             ],
           );
         },
@@ -378,7 +392,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final effects = [
       ('6台以上', SoundEffects.highTai),
       ('莊家連莊', SoundEffects.dealerCons),
-      ('一炮多響', SoundEffects.multiWin),
+      (AppConstants.multiWinLabel, SoundEffects.multiWin),
       ('自摸', SoundEffects.selfDraw),
       ('胡牌', SoundEffects.win),
       ('流局', SoundEffects.draw),
@@ -415,8 +429,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 const Icon(Icons.volume_up, size: 20),
                 const SizedBox(width: 8),
-                Text('${(volume * 100).round()}%',
-                    style: const TextStyle(fontSize: 13)),
+                Text(
+                  '${(volume * 100).round()}%',
+                  style: const TextStyle(fontSize: 13),
+                ),
               ],
             ),
           ),
@@ -424,9 +440,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
           // 試聽列表
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-            child: Text('試聽',
-                style: TextStyle(
-                    fontSize: 12, color: Theme.of(context).hintColor)),
+            child: Text(
+              '試聽',
+              style: TextStyle(
+                fontSize: 12,
+                color: Theme.of(context).hintColor,
+              ),
+            ),
           ),
           ...effects.map((e) {
             final label = e.$1;

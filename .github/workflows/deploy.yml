@@ -1,19 +1,22 @@
-name: Deploy to Firebase Hosting
+name: Build and deploy Firebase preview
 
 on:
   push:
     branches:
       - main
+      - release/access-control-preview-20261207
   workflow_dispatch:
 
-# 同一時間只跑一個正式站部署，避免兩次推送同時部署時，較舊的版本晚完成而蓋掉新版。
-# 不取消進行中的部署；排隊中只保留最新一次推送（它已包含先前所有的 commit）。
+# main 推送只發佈預覽站；正式站使用獨立的人工發佈／回復流程。
 concurrency:
-  group: firebase-hosting-live
+  group: firebase-hosting-preview
   cancel-in-progress: false
 
 jobs:
+  verify:
+    uses: ./.github/workflows/verify.yml
   deploy:
+    needs: verify
     runs-on: ubuntu-latest
 
     steps:
@@ -23,7 +26,7 @@ jobs:
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.x'
+          flutter-version: '3.38.9'
           channel: 'stable'
           cache: true
 
@@ -33,10 +36,19 @@ jobs:
       - name: Build Web
         run: flutter build web --release
 
+      - name: Keep exact web artifact for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-${{ github.sha }}
+          path: build/web
+          retention-days: 30
+
       - name: Deploy to Firebase Hosting
         uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}
           firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-          channelId: live
+          # Keep the test URL stable so existing browser records remain available.
+          channelId: ${{ github.ref_name == 'release/access-control-preview-20261207' && 'preview-fc9c976a73fa220a29dfad715aad212908514837' || format('preview-{0}', github.sha) }}
+          expires: 7d
           projectId: paika-13250

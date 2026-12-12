@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../utils/constants.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../providers/game_provider.dart';
@@ -53,11 +54,7 @@ class _GameDetailScreenState extends State<GameDetailScreen> {
           ),
         ),
         body: TabBarView(
-          children: [
-            _buildRankingTab(),
-            _buildStatsTab(),
-            _buildRoundsTab(),
-          ],
+          children: [_buildRankingTab(), _buildStatsTab(), _buildRoundsTab()],
         ),
       ),
     );
@@ -72,7 +69,7 @@ class _GameDetailScreenState extends State<GameDetailScreen> {
       final scoreB = scores[b.id] ?? 0;
       return scoreB.compareTo(scoreA);
     });
-    
+
     final titles = _calculateTitles();
     final myProfileIds = context.read<GameProvider>().selfProfileIds;
 
@@ -102,76 +99,80 @@ class _GameDetailScreenState extends State<GameDetailScreen> {
 
                   return Builder(
                     builder: (context) {
-                    final colorScheme = Theme.of(context).colorScheme;
-                    return Container(
-                    margin: const EdgeInsets.symmetric(vertical: 4),
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: rank == 1
-                          ? Colors.amber.withValues(alpha: 0.15)
-                          : colorScheme.surfaceContainerHighest,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: rank == 1
-                            ? Colors.amber
-                            : colorScheme.outlineVariant,
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        SizedBox(
-                          width: 30,
-                          child: Text(
-                            _getRankEmoji(rank),
-                            style: const TextStyle(fontSize: 24),
+                      final colorScheme = Theme.of(context).colorScheme;
+                      return Container(
+                        margin: const EdgeInsets.symmetric(vertical: 4),
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: rank == 1
+                              ? Colors.amber.withValues(alpha: 0.15)
+                              : colorScheme.surfaceContainerHighest,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: rank == 1
+                                ? Colors.amber
+                                : colorScheme.outlineVariant,
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        PlayerGameAvatar(player: player, size: 30),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                player.name,
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.bold,
-                                  color: myProfileIds.contains(player.userId)
-                                      ? Theme.of(context).colorScheme.primary
-                                      : null,
-                                ),
+                        child: Row(
+                          children: [
+                            SizedBox(
+                              width: 30,
+                              child: Text(
+                                _getRankEmoji(rank),
+                                style: const TextStyle(fontSize: 24),
                               ),
-                              if (titles[player.id] != null && titles[player.id]!.isNotEmpty)
-                                Padding(
-                                  padding: const EdgeInsets.only(top: 4),
-                                  child: Text(
-                                    titles[player.id]!.join(' '),
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      color: Colors.grey,
+                            ),
+                            const SizedBox(width: 8),
+                            PlayerGameAvatar(player: player, size: 30),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    player.name,
+                                    style: TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.bold,
+                                      color:
+                                          myProfileIds.contains(player.userId)
+                                          ? Theme.of(
+                                              context,
+                                            ).colorScheme.primary
+                                          : null,
                                     ),
                                   ),
-                                ),
-                            ],
-                          ),
-                        ),
-                        Text(
-                          CalculationService.formatScore(score),
-                          style: TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.bold,
-                            color: score > 0
-                                ? Colors.green
-                                : score < 0
+                                  if (titles[player.id] != null &&
+                                      titles[player.id]!.isNotEmpty)
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 4),
+                                      child: Text(
+                                        titles[player.id]!.join(' '),
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          color: Colors.grey,
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                            Text(
+                              CalculationService.formatScore(score),
+                              style: TextStyle(
+                                fontSize: 20,
+                                fontWeight: FontWeight.bold,
+                                color: score > 0
+                                    ? Colors.green
+                                    : score < 0
                                     ? Colors.red
                                     : null,
-                          ),
+                              ),
+                            ),
+                          ],
                         ),
-                      ],
-                    ),
-                  );
+                      );
                     },
                   );
                 }),
@@ -199,7 +200,9 @@ class _GameDetailScreenState extends State<GameDetailScreen> {
             _buildInfoRow('每台', '${game.settings.perTai} 元'),
             _buildInfoRow('總局數', '${game.rounds.length} 局'),
             _buildInfoRow(
-                '狀態', game.status == GameStatus.finished ? '已結束' : '進行中'),
+              '狀態',
+              game.status == GameStatus.finished ? '已結束' : '進行中',
+            ),
             _buildInfoRow('結束於', game.currentWindDisplay),
           ],
         ),
@@ -214,9 +217,10 @@ class _GameDetailScreenState extends State<GameDetailScreen> {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Text(label, style: const TextStyle(color: Colors.grey, fontSize: 16)),
-          Text(value,
-              style:
-                  const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+          Text(
+            value,
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+          ),
         ],
       ),
     );
@@ -240,13 +244,13 @@ class _GameDetailScreenState extends State<GameDetailScreen> {
   /// 計算牌局稱號
   Map<String, List<String>> _calculateTitles() {
     final stats = <String, Map<String, dynamic>>{};
-    
+
     // 初始化每個玩家的統計
     for (final player in game.players) {
       stats[player.id] = {
-        'wins': 0,      // 胡牌次數（不含自摸）
+        'wins': 0, // 胡牌次數（不含自摸）
         'selfDraws': 0, // 自摸次數
-        'losses': 0,    // 放槍次數
+        'losses': 0, // 放槍次數
         'lastWinTime': DateTime.fromMillisecondsSinceEpoch(0),
         'lastSelfDrawTime': DateTime.fromMillisecondsSinceEpoch(0),
         'lastLossTime': DateTime.fromMillisecondsSinceEpoch(0),
@@ -256,14 +260,17 @@ class _GameDetailScreenState extends State<GameDetailScreen> {
     // 統計每局並記錄最後時間
     for (final round in game.rounds) {
       if (round.type == RoundType.win && round.winnerId != null) {
-        stats[round.winnerId]!['wins'] = (stats[round.winnerId]!['wins'] ?? 0) + 1;
+        stats[round.winnerId]!['wins'] =
+            (stats[round.winnerId]!['wins'] ?? 0) + 1;
         stats[round.winnerId]!['lastWinTime'] = round.timestamp;
         if (round.loserId != null) {
-          stats[round.loserId]!['losses'] = (stats[round.loserId]!['losses'] ?? 0) + 1;
+          stats[round.loserId]!['losses'] =
+              (stats[round.loserId]!['losses'] ?? 0) + 1;
           stats[round.loserId]!['lastLossTime'] = round.timestamp;
         }
       } else if (round.type == RoundType.selfDraw && round.winnerId != null) {
-        stats[round.winnerId]!['selfDraws'] = (stats[round.winnerId]!['selfDraws'] ?? 0) + 1;
+        stats[round.winnerId]!['selfDraws'] =
+            (stats[round.winnerId]!['selfDraws'] ?? 0) + 1;
         stats[round.winnerId]!['lastSelfDrawTime'] = round.timestamp;
       } else if (round.type == RoundType.multiWin) {
         for (final winnerId in round.winnerIds) {
@@ -271,7 +278,8 @@ class _GameDetailScreenState extends State<GameDetailScreen> {
           stats[winnerId]!['lastWinTime'] = round.timestamp;
         }
         if (round.loserId != null) {
-          stats[round.loserId]!['losses'] = (stats[round.loserId]!['losses'] ?? 0) + 1;
+          stats[round.loserId]!['losses'] =
+              (stats[round.loserId]!['losses'] ?? 0) + 1;
           stats[round.loserId]!['lastLossTime'] = round.timestamp;
         }
       }
@@ -279,9 +287,11 @@ class _GameDetailScreenState extends State<GameDetailScreen> {
 
     // 找出各項冠軍（次數相同時，取最後發生事件的人）
     final titles = <String, List<String>>{};
-    
+
     // 胡牌王
-    final maxWins = stats.values.map((s) => s['wins'] as int).reduce((a, b) => a > b ? a : b);
+    final maxWins = stats.values
+        .map((s) => s['wins'] as int)
+        .reduce((a, b) => a > b ? a : b);
     if (maxWins > 0) {
       String? winKing;
       DateTime? latestWinTime;
@@ -300,14 +310,17 @@ class _GameDetailScreenState extends State<GameDetailScreen> {
     }
 
     // 自摸王
-    final maxSelfDraws = stats.values.map((s) => s['selfDraws'] as int).reduce((a, b) => a > b ? a : b);
+    final maxSelfDraws = stats.values
+        .map((s) => s['selfDraws'] as int)
+        .reduce((a, b) => a > b ? a : b);
     if (maxSelfDraws > 0) {
       String? selfDrawKing;
       DateTime? latestSelfDrawTime;
       for (final entry in stats.entries) {
         if (entry.value['selfDraws'] == maxSelfDraws) {
           final selfDrawTime = entry.value['lastSelfDrawTime'] as DateTime;
-          if (latestSelfDrawTime == null || selfDrawTime.isAfter(latestSelfDrawTime)) {
+          if (latestSelfDrawTime == null ||
+              selfDrawTime.isAfter(latestSelfDrawTime)) {
             selfDrawKing = entry.key;
             latestSelfDrawTime = selfDrawTime;
           }
@@ -319,7 +332,9 @@ class _GameDetailScreenState extends State<GameDetailScreen> {
     }
 
     // 放槍王
-    final maxLosses = stats.values.map((s) => s['losses'] as int).reduce((a, b) => a > b ? a : b);
+    final maxLosses = stats.values
+        .map((s) => s['losses'] as int)
+        .reduce((a, b) => a > b ? a : b);
     if (maxLosses > 0) {
       String? lossKing;
       DateTime? latestLossTime;
@@ -366,27 +381,39 @@ class _GameDetailScreenState extends State<GameDetailScreen> {
                       flex: 2,
                       child: Text(
                         '玩家',
-                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                        ),
                       ),
                     ),
                     const Expanded(
                       child: Text(
                         '🏆 胡牌',
-                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                        ),
                         textAlign: TextAlign.center,
                       ),
                     ),
                     const Expanded(
                       child: Text(
                         '🎯 自摸',
-                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                        ),
                         textAlign: TextAlign.center,
                       ),
                     ),
                     const Expanded(
                       child: Text(
                         '💥 放槍',
-                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                        ),
                         textAlign: TextAlign.center,
                       ),
                     ),
@@ -423,21 +450,30 @@ class _GameDetailScreenState extends State<GameDetailScreen> {
                         Expanded(
                           child: Text(
                             '${playerStats['wins']}',
-                            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                            ),
                             textAlign: TextAlign.center,
                           ),
                         ),
                         Expanded(
                           child: Text(
                             '${playerStats['selfDraws']}',
-                            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                            ),
                             textAlign: TextAlign.center,
                           ),
                         ),
                         Expanded(
                           child: Text(
                             '${playerStats['losses']}',
-                            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                            ),
                             textAlign: TextAlign.center,
                           ),
                         ),
@@ -458,11 +494,7 @@ class _GameDetailScreenState extends State<GameDetailScreen> {
 
     // 初始化
     for (var player in game.players) {
-      stats[player.id] = {
-        'wins': 0,
-        'selfDraws': 0,
-        'losses': 0,
-      };
+      stats[player.id] = {'wins': 0, 'selfDraws': 0, 'losses': 0};
     }
 
     // 統計
@@ -470,17 +502,21 @@ class _GameDetailScreenState extends State<GameDetailScreen> {
       switch (round.type) {
         case RoundType.win:
           if (round.winnerId != null) {
-            stats[round.winnerId]!['wins'] = stats[round.winnerId]!['wins']! + 1;
+            stats[round.winnerId]!['wins'] =
+                stats[round.winnerId]!['wins']! + 1;
           }
           if (round.loserId != null) {
-            stats[round.loserId]!['losses'] = stats[round.loserId]!['losses']! + 1;
+            stats[round.loserId]!['losses'] =
+                stats[round.loserId]!['losses']! + 1;
           }
           break;
 
         case RoundType.selfDraw:
           if (round.winnerId != null) {
-            stats[round.winnerId]!['wins'] = stats[round.winnerId]!['wins']! + 1;
-            stats[round.winnerId]!['selfDraws'] = stats[round.winnerId]!['selfDraws']! + 1;
+            stats[round.winnerId]!['wins'] =
+                stats[round.winnerId]!['wins']! + 1;
+            stats[round.winnerId]!['selfDraws'] =
+                stats[round.winnerId]!['selfDraws']! + 1;
           }
           break;
 
@@ -489,7 +525,8 @@ class _GameDetailScreenState extends State<GameDetailScreen> {
             stats[winnerId]!['wins'] = stats[winnerId]!['wins']! + 1;
           }
           if (round.loserId != null) {
-            stats[round.loserId]!['losses'] = stats[round.loserId]!['losses']! + 1;
+            stats[round.loserId]!['losses'] =
+                stats[round.loserId]!['losses']! + 1;
           }
           break;
 
@@ -523,7 +560,9 @@ class _GameDetailScreenState extends State<GameDetailScreen> {
 
     // 依排序方向排列將號
     final jiangKeys = groupedRounds.keys.toList()
-      ..sort(_sortAscending ? (a, b) => a.compareTo(b) : (a, b) => b.compareTo(a));
+      ..sort(
+        _sortAscending ? (a, b) => a.compareTo(b) : (a, b) => b.compareTo(a),
+      );
 
     final contentWidgets = <Widget>[];
     contentWidgets.add(const SizedBox(height: 8));
@@ -533,7 +572,9 @@ class _GameDetailScreenState extends State<GameDetailScreen> {
       final jiang = jiangKeys[ji];
       final circleMap = groupedRounds[jiang]!;
       final circleKeys = circleMap.keys.toList()
-        ..sort(_sortAscending ? (a, b) => a.compareTo(b) : (a, b) => b.compareTo(a));
+        ..sort(
+          _sortAscending ? (a, b) => a.compareTo(b) : (a, b) => b.compareTo(a),
+        );
 
       // 將分隔線（非第一組時顯示）
       if (ji > 0) {
@@ -541,7 +582,9 @@ class _GameDetailScreenState extends State<GameDetailScreen> {
         contentWidgets.add(
           Row(
             children: [
-              Expanded(child: Divider(thickness: 3, color: Colors.orange.shade600)),
+              Expanded(
+                child: Divider(thickness: 3, color: Colors.orange.shade600),
+              ),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 child: Text(
@@ -553,7 +596,9 @@ class _GameDetailScreenState extends State<GameDetailScreen> {
                   ),
                 ),
               ),
-              Expanded(child: Divider(thickness: 3, color: Colors.orange.shade600)),
+              Expanded(
+                child: Divider(thickness: 3, color: Colors.orange.shade600),
+              ),
             ],
           ),
         );
@@ -564,7 +609,9 @@ class _GameDetailScreenState extends State<GameDetailScreen> {
       for (final circle in circleKeys) {
         final rounds = circleMap[circle]!;
         // 內層局也依排序方向
-        final displayRounds = _sortAscending ? rounds : rounds.reversed.toList();
+        final displayRounds = _sortAscending
+            ? rounds
+            : rounds.reversed.toList();
 
         // 風圈標題
         contentWidgets.add(
@@ -579,7 +626,10 @@ class _GameDetailScreenState extends State<GameDetailScreen> {
               ),
               child: Text(
                 '${windNames[circle]}風圈${jiang > 1 ? " (第$jiang將)" : ""}',
-                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
             ),
           ),
@@ -593,132 +643,186 @@ class _GameDetailScreenState extends State<GameDetailScreen> {
               child: Column(
                 children: displayRounds.map((round) {
                   // 以該局當時的莊家顯示（之後換過位也正確）
-                  final dealer = game.dealerOfRound(round) ??
+                  final dealer =
+                      game.dealerOfRound(round) ??
                       game.players[round.dealerSeat.clamp(0, 3)];
                   final consecutiveWins = round.consecutiveWins;
 
                   return Container(
-                    padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 10,
+                      horizontal: 4,
+                    ),
                     decoration: BoxDecoration(
                       border: Border(
-                        bottom: BorderSide(color: Colors.grey.withValues(alpha: 0.3)),
+                        bottom: BorderSide(
+                          color: Colors.grey.withValues(alpha: 0.3),
+                        ),
                       ),
                     ),
-                    child: Row(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        // 左欄：局名 + 類型 + 莊家（字體 2×）
-                        SizedBox(
-                          width: 110,
-                          child: Column(
-                            children: [
-                              Text(
-                                round.windDisplay,
-                                style: const TextStyle(fontSize: 22, color: Colors.grey),
-                                textAlign: TextAlign.center,
-                              ),
-                              const SizedBox(height: 2),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: _getRoundColor(round).withValues(alpha: 0.15),
-                                  borderRadius: BorderRadius.circular(4),
-                                ),
-                                child: Text(
-                                  _getRoundTypeText(round),
-                                  style: TextStyle(
-                                    fontSize: 23,
-                                    fontWeight: FontWeight.bold,
-                                    color: _getRoundColor(round),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              if (consecutiveWins > 0)
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                                  decoration: BoxDecoration(
-                                    color: Colors.orange.withValues(alpha: 0.15),
-                                    borderRadius: BorderRadius.circular(10),
-                                    border: Border.all(color: Colors.orange.withValues(alpha: 0.5)),
-                                  ),
-                                  child: Text(
-                                    '連$consecutiveWins',
+                        Row(
+                          children: [
+                            // 左欄：局名 + 類型 + 莊家（字體 2×）
+                            SizedBox(
+                              width: 110,
+                              child: Column(
+                                children: [
+                                  Text(
+                                    round.windDisplay,
                                     style: const TextStyle(
-                                      fontSize: 12,
-                                      color: Colors.orange,
-                                      fontWeight: FontWeight.bold,
+                                      fontSize: 22,
+                                      color: Colors.grey,
                                     ),
+                                    textAlign: TextAlign.center,
                                   ),
-                                ),
-                              // 牌型標籤
-                              ..._buildPatternTags(round),
-                              // 骰規標記
-                              if (round.diceMode != DiceRuleMode.none && round.diceFactor > 1)
-                                Container(
-                                  margin: const EdgeInsets.only(top: 2),
-                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                                  decoration: BoxDecoration(
-                                    color: Colors.purple.withValues(alpha: 0.15),
-                                    borderRadius: BorderRadius.circular(10),
-                                    border: Border.all(color: Colors.purple.withValues(alpha: 0.5)),
-                                  ),
-                                  child: Text(
-                                    '🎲×${round.diceFactor}${round.diceMode == DiceRuleMode.total ? '整' : '台'}',
-                                    style: const TextStyle(
-                                      fontSize: 11,
-                                      color: Colors.purple,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                        // 四欄：玩家分數
-                        ...game.players.map((player) {
-                          final change = round.scoreChanges[player.id] ?? 0;
-                          final isDealer = player.id == dealer.id;
-                          return Expanded(
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  change == 0 ? '-' : CalculationService.formatScore(change),
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: change != 0 ? FontWeight.bold : FontWeight.normal,
-                                    color: change > 0
-                                        ? Colors.green
-                                        : change < 0
-                                            ? Colors.red
-                                            : Colors.grey,
-                                  ),
-                                ),
-                                if (isDealer)
+                                  const SizedBox(height: 2),
                                   Container(
-                                    margin: const EdgeInsets.only(top: 2),
-                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                                    decoration: BoxDecoration(
-                                      color: Colors.amber.withValues(alpha: 0.2),
-                                      borderRadius: BorderRadius.circular(10),
-                                      border: Border.all(color: Colors.amber.withValues(alpha: 0.6)),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 2,
                                     ),
-                                    child: const Text(
-                                      '莊家',
+                                    decoration: BoxDecoration(
+                                      color: _getRoundColor(
+                                        round,
+                                      ).withValues(alpha: 0.15),
+                                      borderRadius: BorderRadius.circular(4),
+                                    ),
+                                    child: Text(
+                                      _getRoundTypeText(round),
                                       style: TextStyle(
-                                        fontSize: 10,
+                                        fontSize: 23,
                                         fontWeight: FontWeight.bold,
-                                        color: Colors.amber,
+                                        color: _getRoundColor(round),
                                       ),
                                     ),
-                                  )
-                                else
-                                  const SizedBox(height: 17), // 保持高度一致
-                              ],
+                                  ),
+                                  const SizedBox(height: 4),
+                                  if (consecutiveWins > 0)
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 6,
+                                        vertical: 1,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: Colors.orange.withValues(
+                                          alpha: 0.15,
+                                        ),
+                                        borderRadius: BorderRadius.circular(10),
+                                        border: Border.all(
+                                          color: Colors.orange.withValues(
+                                            alpha: 0.5,
+                                          ),
+                                        ),
+                                      ),
+                                      child: Text(
+                                        '連$consecutiveWins',
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          color: Colors.orange,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ),
+                                  // 骰規標記
+                                  if (round.diceMode != DiceRuleMode.none &&
+                                      round.diceFactor > 1)
+                                    Container(
+                                      margin: const EdgeInsets.only(top: 2),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 6,
+                                        vertical: 1,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: Colors.purple.withValues(
+                                          alpha: 0.15,
+                                        ),
+                                        borderRadius: BorderRadius.circular(10),
+                                        border: Border.all(
+                                          color: Colors.purple.withValues(
+                                            alpha: 0.5,
+                                          ),
+                                        ),
+                                      ),
+                                      child: Text(
+                                        '🎲×${round.diceFactor}${round.diceMode == DiceRuleMode.total ? '整' : '台'}',
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          color: Colors.purple,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
                             ),
-                          );
-                        }),
+                            // 四欄：玩家分數
+                            ...game.players.map((player) {
+                              final change = round.scoreChanges[player.id] ?? 0;
+                              final isDealer = player.id == dealer.id;
+                              return Expanded(
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      change == 0
+                                          ? '-'
+                                          : CalculationService.formatScore(
+                                              change,
+                                            ),
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: change != 0
+                                            ? FontWeight.bold
+                                            : FontWeight.normal,
+                                        color: change > 0
+                                            ? Colors.green
+                                            : change < 0
+                                            ? Colors.red
+                                            : Colors.grey,
+                                      ),
+                                    ),
+                                    if (isDealer)
+                                      Container(
+                                        margin: const EdgeInsets.only(top: 2),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 6,
+                                          vertical: 1,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: Colors.amber.withValues(
+                                            alpha: 0.2,
+                                          ),
+                                          borderRadius: BorderRadius.circular(
+                                            10,
+                                          ),
+                                          border: Border.all(
+                                            color: Colors.amber.withValues(
+                                              alpha: 0.6,
+                                            ),
+                                          ),
+                                        ),
+                                        child: const Text(
+                                          '莊家',
+                                          style: TextStyle(
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.bold,
+                                            color: Colors.amber,
+                                          ),
+                                        ),
+                                      )
+                                    else
+                                      const SizedBox(height: 17), // 保持高度一致
+                                  ],
+                                ),
+                              );
+                            }),
+                          ],
+                        ),
+                        ..._buildPatternTags(round),
                       ],
                     ),
                   );
@@ -744,11 +848,15 @@ class _GameDetailScreenState extends State<GameDetailScreen> {
                 const SizedBox(width: 8),
                 Text(
                   '局數詳情 (${game.rounds.length} 局)',
-                  style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
                 const Spacer(),
                 TextButton.icon(
-                  onPressed: () => setState(() => _sortAscending = !_sortAscending),
+                  onPressed: () =>
+                      setState(() => _sortAscending = !_sortAscending),
                   icon: Icon(
                     _sortAscending ? Icons.arrow_upward : Icons.arrow_downward,
                     size: 16,
@@ -767,57 +875,63 @@ class _GameDetailScreenState extends State<GameDetailScreen> {
         // 局數內容
         SliverPadding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
-          sliver: SliverList(
-            delegate: SliverChildListDelegate(contentWidgets),
-          ),
+          sliver: SliverList(delegate: SliverChildListDelegate(contentWidgets)),
         ),
       ],
     );
   }
 
-  /// 建立牌型標籤列表（用於局數詳情左欄）
+  /// Show recorded patterns below the scores, with each winner identified.
   List<Widget> _buildPatternTags(Round round) {
-    final customPatterns = game.settings.customPatterns;
-    final List<String> ids;
-
-    // win/selfDraw 用 handPatternIds；multiWin 合併所有贏家的牌型
-    if (round.type == RoundType.multiWin) {
-      ids = round.winnerHandPatterns.values.expand((l) => l).toSet().toList();
-    } else {
-      ids = round.handPatternIds;
+    final fallback = context.read<GameProvider>().settings.customPatterns;
+    final tags = <Widget>[];
+    final attributedIds = <String>{};
+    Widget tag(String id, {Player? winner}) {
+      final name = HandPattern.nameById(
+        id,
+        game.settings.customPatterns,
+        fallbackPatterns: fallback,
+      );
+      final scheme = Theme.of(context).colorScheme;
+      return Container(
+        key: ValueKey(
+          'round-pattern-${round.id}-${winner?.id ?? 'unknown'}-$id',
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+          color: scheme.secondaryContainer,
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Text(
+          '${winner?.name ?? '牌型'}：$name',
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: scheme.onSecondaryContainer,
+          ),
+        ),
+      );
     }
 
-    if (ids.isEmpty) return [];
-
+    for (final player in game.players) {
+      for (final id in round.patternIdsForWinner(player.id)) {
+        tags.add(tag(id, winner: player));
+        attributedIds.add(id);
+      }
+    }
+    // Preserve visible evidence even in an old record without a known winner.
+    final allIds = {
+      ...round.handPatternIds,
+      ...round.winnerHandPatterns.values.expand((ids) => ids),
+    };
+    for (final id in allIds.difference(attributedIds)) {
+      tags.add(tag(id));
+    }
+    if (tags.isEmpty) return [];
     return [
-      const SizedBox(height: 4),
-      Wrap(
-        spacing: 3,
-        runSpacing: 2,
-        alignment: WrapAlignment.center,
-        children: ids.map((id) {
-          final name = HandPattern.nameById(id, customPatterns);
-          return Container(
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-            decoration: BoxDecoration(
-              color: Colors.purple.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(4),
-              border: Border.all(color: Colors.purple.withValues(alpha: 0.35)),
-            ),
-            child: Builder(
-              builder: (ctx) {
-                final isDark = Theme.of(ctx).brightness == Brightness.dark;
-                return Text(
-                  name,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: isDark ? const Color(0xFFB8963E) : Colors.purple,
-                  ),
-                );
-              },
-            ),
-          );
-        }).toList(),
+      Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Wrap(spacing: 6, runSpacing: 4, children: tags),
       ),
     ];
   }
@@ -846,13 +960,14 @@ class _GameDetailScreenState extends State<GameDetailScreen> {
       case RoundType.falseWin:
         return '詐胡';
       case RoundType.multiWin:
-        return '一炮多響';
+        return AppConstants.multiWinLabel;
       case RoundType.draw:
         return '流局';
     }
   }
 
   void _shareGame(BuildContext context) {
+    final origin = ExportService.shareOrigin(context);
     showModalBottomSheet(
       context: context,
       builder: (context) => SafeArea(
@@ -883,7 +998,11 @@ class _GameDetailScreenState extends State<GameDetailScreen> {
               onTap: () {
                 Navigator.pop(context);
                 final json = ExportService.exportGameToJson(game);
-                ExportService.shareText(json, 'paika_game.json');
+                ExportService.shareText(
+                  json,
+                  'paika_game.json',
+                  origin: origin,
+                );
               },
             ),
             ListTile(
@@ -893,7 +1012,7 @@ class _GameDetailScreenState extends State<GameDetailScreen> {
               onTap: () {
                 Navigator.pop(context);
                 final csv = ExportService.exportGameToCsv(game);
-                ExportService.shareText(csv, 'paika_game.csv');
+                ExportService.shareText(csv, 'paika_game.csv', origin: origin);
               },
             ),
             ListTile(
@@ -903,7 +1022,12 @@ class _GameDetailScreenState extends State<GameDetailScreen> {
               onTap: () async {
                 Navigator.pop(context);
                 final bytes = await ExportService.exportGameToPdf(game);
-                await ExportService.shareFile(bytes, 'paika_game.pdf', 'application/pdf');
+                await ExportService.shareFile(
+                  bytes,
+                  'paika_game.pdf',
+                  'application/pdf',
+                  origin: origin,
+                );
               },
             ),
             const SizedBox(height: 8),
@@ -939,7 +1063,11 @@ class _RoundsPlayerHeaderDelegate extends SliverPersistentHeaderDelegate {
   double get maxExtent => _height;
 
   @override
-  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) {
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) {
     return ColoredBox(
       color: Theme.of(context).scaffoldBackgroundColor,
       child: Container(
@@ -997,10 +1125,13 @@ class _SharePreviewDialogState extends State<_SharePreviewDialog> {
   bool _isCapturing = false;
 
   Future<void> _captureAndShare() async {
+    final origin = ExportService.shareOrigin(context);
     setState(() => _isCapturing = true);
     try {
       await Future.delayed(const Duration(milliseconds: 100)); // 等待渲染完成
-      final boundary = _repaintKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+      final boundary =
+          _repaintKey.currentContext?.findRenderObject()
+              as RenderRepaintBoundary?;
       if (boundary == null) throw Exception('無法取得渲染物件');
 
       final image = await boundary.toImage(pixelRatio: 2.0);
@@ -1014,16 +1145,27 @@ class _SharePreviewDialogState extends State<_SharePreviewDialog> {
       if (!mounted) return;
       Navigator.pop(context);
 
-      await SharePlus.instance.share(ShareParams(
-        files: [
-          XFile.fromData(bytes, name: 'paika_$timestamp.png', mimeType: 'image/png'),
-        ],
-        subject: '${widget.game.name ?? "牌局"} - ${DateFormat("yyyy/MM/dd").format(widget.game.createdAt)}',
-      ));
+      await SharePlus.instance.share(
+        ShareParams(
+          sharePositionOrigin: origin,
+          fileNameOverrides: ['paika_$timestamp.png'],
+          files: [
+            XFile.fromData(
+              bytes,
+              name: 'paika_$timestamp.png',
+              mimeType: 'image/png',
+            ),
+          ],
+          subject:
+              '${widget.game.name ?? "牌局"} - ${DateFormat("yyyy/MM/dd").format(widget.game.createdAt)}',
+        ),
+      );
     } catch (e) {
       if (!mounted) return;
       setState(() => _isCapturing = false);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('截圖失敗: $e')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('截圖失敗: $e')));
     }
   }
 
@@ -1049,19 +1191,29 @@ class _SharePreviewDialogState extends State<_SharePreviewDialog> {
             children: [
               TextButton(
                 onPressed: _isCapturing ? null : () => Navigator.pop(context),
-                child: const Text('取消', style: TextStyle(color: Colors.white70)),
+                child: const Text(
+                  '取消',
+                  style: TextStyle(color: Colors.white70),
+                ),
               ),
               const SizedBox(width: 16),
               ElevatedButton.icon(
                 onPressed: _isCapturing ? null : _captureAndShare,
                 icon: _isCapturing
-                    ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
                     : const Icon(Icons.share),
                 label: Text(_isCapturing ? '生成中...' : '分享'),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFF4CAF50),
                   foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 24,
+                    vertical: 12,
+                  ),
                 ),
               ),
             ],
